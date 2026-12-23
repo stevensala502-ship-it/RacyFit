@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="RacyFit – Saúde, Fitness e Gestão de Ginásios em Angola" />
+  <title>RacyFit – Saúde & Fitness Angola</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-192.png" />
+
+  <!-- Styles & Icons -->
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+</head>
+<body>
+
+  <!-- ========== AUTH ========== -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-logo">
+      <div class="logo-icon"><i class="fas fa-bolt"></i></div>
+      <h1>Racy<span>Fit</span></h1>
+      <p>Saúde, Fitness & Gestão de Ginásios • Angola</p>
+    </div>
+
+    <!-- Login -->
+    <div id="login-form" class="card auth-card">
+      <h2>Entrar</h2>
+      <div class="form-group">
+        <label>Email</label>
+        <input id="login-email" type="email" placeholder="seu@email.com" value="aluno@racyfit.ao" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label>Palavra-passe</label>
+        <input id="login-password" type="password" placeholder="••••••••" value="123456" autocomplete="current-password" />
+      </div>
+      <button class="btn btn-lime btn-full" onclick="Auth.login()">Entrar</button>
+      <p class="text-center text-sm text-muted mt-3">
+        Não tem conta? <a href="#" onclick="Auth.showRegister(); return false;">Criar conta</a>
+      </p>
+      <div class="demo-accounts">
+        <p>Contas de demonstração (password: 123456)</p>
+        <div class="demo-grid">
+          <button class="demo-btn" onclick="Auth.quickLogin('superadmin@racyfit.ao')">SuperAdmin</button>
+          <button class="demo-btn" onclick="Auth.quickLogin('dono@ginasio.ao')">Dono Ginásio</button>
+          <button class="demo-btn" onclick="Auth.quickLogin('pt@racyfit.ao')">Personal Trainer</button>
+          <button class="demo-btn" onclick="Auth.quickLogin('aluno@racyfit.ao')">Aluno</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Register -->
+    <div id="register-form" class="card auth-card hide">
+      <h2>Criar Conta</h2>
+      <div class="form-group">
+        <label>Nome completo</label>
+        <input id="reg-name" type="text" placeholder="João Silva" />
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input id="reg-email" type="email" placeholder="seu@email.com" />
+      </div>
+      <div class="form-group">
+        <label>Telefone</label>
+        <input id="reg-phone" type="tel" placeholder="+244 9XX XXX XXX" />
+      </div>
+      <div class="form-group">
+        <label>Província</label>
+        <select id="reg-province"></select>
+      </div>
+      <div class="form-group">
+        <label>Objectivo Fitness</label>
+        <select id="reg-goal">
+          <option>Perder peso</option>
+          <option>Ganhar massa muscular</option>
+          <option>Condicionamento físico</option>
+          <option>Manter forma</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Palavra-passe</label>
+        <input id="reg-password" type="password" placeholder="••••••••" />
+      </div>
+      <button class="btn btn-lime btn-full" onclick="Auth.register()">Registar</button>
+      <p class="text-center text-sm text-muted mt-3">
+        Já tem conta? <a href="#" onclick="Auth.showLogin(); return false;">Entrar</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- ========== APP ========== -->
+  <div id="app-screen" class="hide">
+    <header class="app-header">
+      <div class="logo">
+        <div class="logo-icon"><i class="fas fa-bolt"></i></div>
+        Racy<span>Fit</span>
+      </div>
+      <div class="flex gap-3" style="align-items:center">
+        <span id="user-role-badge" class="badge-role"></span>
+        <button onclick="Auth.logout()" aria-label="Sair"><i class="fas fa-sign-out-alt" style="color:var(--text-muted)"></i></button>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-content"></main>
+
+    <nav class="bottom-nav" id="bottom-nav">
+      <!-- filled by JS -->
+    </nav>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hide"></div>
+
+  <!-- PWA Install Banner -->
+  <div id="install-banner" class="install-banner hide">
+    <p>Instale a RacyFit no ecrã inicial para acesso rápido offline.</p>
+    <button class="btn btn-lime btn-sm" id="btn-install">Instalar</button>
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('install-banner').classList.add('hide')">✕</button>
+  </div>
+
+  <!-- Scripts -->
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // Register Service Worker (PWA)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err => console.log('SW reg failed:', err));
+      });
+    }
+
+    // PWA Install prompt
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('install-banner').classList.remove('hide');
+    });
+    document.getElementById('btn-install')?.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('install-banner').classList.add('hide');
+    });
+  </script>
+</body>
+</html>
