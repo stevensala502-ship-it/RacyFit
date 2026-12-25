@@ -1,10 +1,12 @@
 /**
  * RacyFit – App Logic (Vanilla JS)
- * Data: localStorage (demo) ou Supabase (quando configurado)
+ * Offline: localStorage | Online: Supabase (quando configurado)
  */
 
-// ===================== DATABASE =====================
-const DB_KEY = 'racyfit_db_v2';
+const DB_KEY = 'racyfit_db_v3';
+const LAST_AUTH_KEY = 'racyfit_last_auth';
+
+function todayStr() { return new Date().toISOString().slice(0, 10); }
 
 const defaultDB = {
   users: [
@@ -18,18 +20,7 @@ const defaultDB = {
   gyms: [
     { id: 'g1', name: 'PowerHouse Gym Luanda', location: 'Talatona, Luanda', nif: '5001234567', plan: 'Premium', ownerId: 'u2', monthlyFee: 15000 }
   ],
-  workouts: [
-    {
-      id: 'w1', userId: 'u4', title: 'Treino Full Body Iniciante', level: 'Iniciante', location: 'Ginásio',
-      exercises: [
-        { name: 'Agachamento', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-        { name: 'Supino reto', sets: 3, reps: '10', rest: '90s', video: '#', done: false },
-        { name: 'Remada curvada', sets: 3, reps: '12', rest: '60s', video: '#', done: true },
-        { name: 'Desenvolvimento militar', sets: 3, reps: '10', rest: '60s', video: '#', done: false }
-      ],
-      createdAt: '2026-12-20', source: 'manual'
-    }
-  ],
+  workouts: [],
   meals: [
     { id: 'm1', userId: 'u4', date: todayStr(), type: 'Almoço', description: 'Funge com calulu de peixe', calories: 620, protein: 28, carbs: 75, fat: 18 },
     { id: 'm2', userId: 'u4', date: todayStr(), type: 'Pequeno-almoço', description: 'Pão com ovo e café', calories: 320, protein: 12, carbs: 40, fat: 10 }
@@ -41,53 +32,142 @@ const defaultDB = {
   ]
 };
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
-
 function loadDB() {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (!raw) {
-      localStorage.setItem(DB_KEY, JSON.stringify(defaultDB));
-      return JSON.parse(JSON.stringify(defaultDB));
-    }
+    if (!raw) { localStorage.setItem(DB_KEY, JSON.stringify(defaultDB)); return JSON.parse(JSON.stringify(defaultDB)); }
     return JSON.parse(raw);
-  } catch (e) {
-    return JSON.parse(JSON.stringify(defaultDB));
-  }
+  } catch (e) { return JSON.parse(JSON.stringify(defaultDB)); }
 }
-
-function saveDB() {
-  localStorage.setItem(DB_KEY, JSON.stringify(db));
-}
+function saveDB() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
 
 let db = loadDB();
 let currentUser = null;
+let alunoStep = { location: null, muscle: null, weekPlan: null };
 
-// ===================== AUTH =====================
+/* ========== EXERCISE TEMPLATES (por local + grupo) ========== */
+const EX_TEMPLATES = {
+  casa: {
+    peito: [['Flexões',3,'12','45s'],['Flexões diamante',3,'10','45s'],['Flexões inclinadas',3,'12','40s'],['Prancha a braço',3,'30s','30s']],
+    costas: [['Superman',3,'15','30s'],['Remada com toalha',3,'12','45s'],['Elevação pélvica',3,'15','30s'],['Prancha',3,'40s','30s']],
+    ombros: [['Elevação lateral com garrafas',3,'15','30s'],['Desenvolvimento com garrafas',3,'12','40s'],['Circulos de braço',3,'20','20s']],
+    biceps: [['Rosca com garrafas',3,'12','40s'],['Rosca martelo',3,'12','40s'],['Isometria de bíceps',3,'20s','30s']],
+    triceps: [['Mergulho no sofá',3,'12','45s'],['Extensão com garrafa',3,'15','30s'],['Flexão diamante',3,'10','45s']],
+    abdominais: [['Crunch',3,'20','30s'],['Prancha',3,'40s','30s'],['Mountain climbers',3,'30s','30s'],['Leg raises',3,'15','30s']],
+    inferiores: [['Agachamento',4,'15','45s'],['Lunges',3,'10/p','45s'],['Elevação de gémeos',3,'20','30s'],['Ponte de glúteos',3,'15','30s']]
+  },
+  ginasio: {
+    peito: [['Supino reto',4,'8-10','90s'],['Supino inclinado',3,'10','75s'],['Crucifixo',3,'12','60s'],['Peck deck',3,'12','60s']],
+    costas: [['Puxada frontal',4,'8-10','90s'],['Remada curvada',4,'8-10','90s'],['Remada unilateral',3,'12','60s'],['Pulldown',3,'12','60s']],
+    ombros: [['Desenvolvimento militar',4,'8-10','75s'],['Elevação lateral',3,'15','45s'],['Elevação frontal',3,'12','45s'],['Face pull',3,'15','40s']],
+    biceps: [['Rosca directa',3,'12','60s'],['Rosca martelo',3,'12','60s'],['Rosca scott',3,'10','60s']],
+    triceps: [['Tríceps pulley',3,'12','60s'],['Tríceps testa',3,'12','60s'],['Mergulho paralelas',3,'10','75s']],
+    abdominais: [['Crunch na máquina',3,'15','30s'],['Prancha',3,'45s','30s'],['Ab wheel',3,'10','45s'],['Leg raises',3,'15','30s']],
+    inferiores: [['Agachamento com barra',4,'8-10','90s'],['Leg press',4,'10','90s'],['Stiff',3,'10','75s'],['Cadeira extensora',3,'12','60s'],['Mesa flexora',3,'12','60s']]
+  },
+  arlivre: {
+    peito: [['Flexões explosivas',4,'10','40s'],['Flexões declinadas',3,'12','40s'],['Burpees',3,'8','50s']],
+    costas: [['Remada australiana',4,'10','45s'],['Superman dinâmico',3,'15','30s'],['Prancha lateral',3,'30s','30s']],
+    ombros: [['Pike push-ups',3,'10','45s'],['Elevação com pedras',3,'12','40s'],['Burpee + press',3,'8','50s']],
+    biceps: [['Remada australiana supinada',3,'12','40s'],['Isometria de bíceps',3,'25s','30s']],
+    triceps: [['Mergulho em banco/degrau',3,'12','45s'],['Flexão diamante',3,'12','40s']],
+    abdominais: [['Mountain climbers',4,'40s','20s'],['Prancha',3,'50s','30s'],['V-ups',3,'15','30s'],['Russian twist',3,'20','30s']],
+    inferiores: [['Agachamento jump',4,'12','40s'],['Lunges caminhando',3,'12/p','40s'],['Sprint 50m',4,'1','60s'],['Step-ups',3,'12/p','40s']]
+  }
+};
+
+function buildWeekPlan(locationId, muscleId) {
+  const pool = (EX_TEMPLATES[locationId] || EX_TEMPLATES.casa)[muscleId] || EX_TEMPLATES.casa.inferiores;
+  const weeks = [];
+  for (let w = 1; w <= 4; w++) {
+    const days = [];
+    for (let d = 1; d <= 5; d++) {
+      const count = 8 + ((w + d) % 5) + Math.floor(Math.random() * 4); // 8-16
+      const exercises = [];
+      for (let i = 0; i < Math.min(count, pool.length * 2); i++) {
+        const src = pool[i % pool.length];
+        exercises.push({ name: src[0], sets: src[1], reps: src[2], rest: src[3], done: false });
+      }
+      // pad with variations if needed
+      while (exercises.length < count) {
+        const src = pool[exercises.length % pool.length];
+        exercises.push({ name: src[0] + (exercises.length >= pool.length ? ' (série extra)' : ''), sets: src[1], reps: src[2], rest: src[3], done: false });
+      }
+      days.push({ day: d, exercises, completed: false });
+    }
+    weeks.push({ week: w, days });
+  }
+  return {
+    id: 'wp' + Date.now(),
+    userId: currentUser.id,
+    location: locationId,
+    muscle: muscleId,
+    title: `Plano 4 semanas – ${muscleLabel(muscleId)} (${locLabel(locationId)})`,
+    weeks,
+    createdAt: todayStr(),
+    source: 'plano'
+  };
+}
+
+function locLabel(id) {
+  return (RACYFIT_CONFIG.TRAINING_LOCATIONS.find(l => l.id === id) || {}).name || id;
+}
+function muscleLabel(id) {
+  return (RACYFIT_CONFIG.MUSCLE_GROUPS.find(m => m.id === id) || {}).name || id;
+}
+
+/* ========== AUTH ========== */
 const Auth = {
-  showLogin() {
-    document.getElementById('login-form').classList.remove('hide');
+  showMethods() {
+    document.getElementById('auth-methods').classList.remove('hide');
+    document.getElementById('auth-email-form').classList.add('hide');
     document.getElementById('register-form').classList.add('hide');
+    this.updateBadges();
+  },
+  showEmailForm() {
+    document.getElementById('auth-methods').classList.add('hide');
+    document.getElementById('auth-email-form').classList.remove('hide');
+    document.getElementById('register-form').classList.add('hide');
+    localStorage.setItem(LAST_AUTH_KEY, 'email');
   },
   showRegister() {
-    document.getElementById('login-form').classList.add('hide');
+    document.getElementById('auth-methods').classList.add('hide');
+    document.getElementById('auth-email-form').classList.add('hide');
     document.getElementById('register-form').classList.remove('hide');
-    // fill provinces
     const sel = document.getElementById('reg-province');
     if (sel && !sel.options.length) {
-      RACYFIT_CONFIG.PROVINCES.forEach(p => {
-        const o = document.createElement('option');
-        o.value = p; o.textContent = p;
-        sel.appendChild(o);
-      });
+      RACYFIT_CONFIG.PROVINCES.forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o); });
     }
   },
-  quickLogin(email) {
-    document.getElementById('login-email').value = email;
-    document.getElementById('login-password').value = '123456';
-    this.login();
+  updateBadges() {
+    const last = localStorage.getItem(LAST_AUTH_KEY);
+    ['apple', 'google', 'email'].forEach(m => {
+      const el = document.getElementById('badge-' + m);
+      if (el) el.classList.toggle('hide', last !== m);
+    });
   },
-  login() {
+  async loginApple() {
+    localStorage.setItem(LAST_AUTH_KEY, 'apple');
+    this.updateBadges();
+    if (USE_SUPABASE && supabaseClient) {
+      await supabaseClient.auth.signInWithOAuth({ provider: 'apple' });
+    } else {
+      toast('Apple Sign-In disponível com Supabase configurado. Use e-mail por agora.');
+      this.showEmailForm();
+    }
+  },
+  async loginGoogle() {
+    localStorage.setItem(LAST_AUTH_KEY, 'google');
+    this.updateBadges();
+    if (USE_SUPABASE && supabaseClient) {
+      await supabaseClient.auth.signInWithOAuth({ provider: 'google' });
+    } else {
+      toast('Google Sign-In disponível com Supabase configurado. Use e-mail por agora.');
+      this.showEmailForm();
+    }
+  },
+  loginEmail() {
+    localStorage.setItem(LAST_AUTH_KEY, 'email');
     const email = document.getElementById('login-email').value.trim().toLowerCase();
     const pass = document.getElementById('login-password').value;
     const user = db.users.find(u => u.email.toLowerCase() === email && u.password === pass);
@@ -95,6 +175,11 @@ const Auth = {
     currentUser = user;
     localStorage.setItem('racyfit_session', user.id);
     enterApp();
+  },
+  quickLogin(email) {
+    document.getElementById('login-email').value = email;
+    document.getElementById('login-password').value = '123456';
+    this.loginEmail();
   },
   register() {
     const name = document.getElementById('reg-name').value.trim();
@@ -109,19 +194,20 @@ const Auth = {
       id: 'u' + Date.now(), name, email, password, role: 'Aluno',
       phone, province, goal, gymId: null, membershipStatus: null, lastPayment: null
     };
-    db.users.push(newUser);
-    saveDB();
+    db.users.push(newUser); saveDB();
     currentUser = newUser;
     localStorage.setItem('racyfit_session', newUser.id);
+    localStorage.setItem(LAST_AUTH_KEY, 'email');
     toast('Conta criada com sucesso!');
     enterApp();
   },
   logout() {
     currentUser = null;
+    alunoStep = { location: null, muscle: null, weekPlan: null };
     localStorage.removeItem('racyfit_session');
     document.getElementById('app-screen').classList.add('hide');
     document.getElementById('auth-screen').classList.remove('hide');
-    this.showLogin();
+    this.showMethods();
   }
 };
 
@@ -134,18 +220,31 @@ function enterApp() {
   document.getElementById('app-screen').classList.remove('hide');
   document.getElementById('user-role-badge').textContent = roleLabel(currentUser.role);
   buildNav();
-  navigate('home');
+  if (currentUser.role === 'Aluno') {
+    // Restaurar plano activo se existir
+    const existing = db.workouts.find(w => w.userId === currentUser.id && w.source === 'plano');
+    if (existing) {
+      alunoStep.location = existing.location;
+      alunoStep.muscle = existing.muscle;
+      alunoStep.weekPlan = existing;
+      navigate('plano');
+    } else {
+      navigate('local');
+    }
+  } else {
+    navigate('home');
+  }
 }
 
-// ===================== NAVIGATION =====================
+/* ========== NAV ========== */
 function buildNav() {
   const nav = document.getElementById('bottom-nav');
   const role = currentUser.role;
   let items = [];
   if (role === 'Aluno') {
     items = [
-      { id: 'home', icon: 'fa-home', label: 'Início' },
-      { id: 'treino', icon: 'fa-dumbbell', label: 'Treino' },
+      { id: 'plano', icon: 'fa-calendar-alt', label: 'Plano' },
+      { id: 'exercicios', icon: 'fa-dumbbell', label: 'Exercícios' },
       { id: 'nutricao', icon: 'fa-utensils', label: 'Nutrição' },
       { id: 'corrida', icon: 'fa-running', label: 'Corrida' },
       { id: 'perfil', icon: 'fa-user', label: 'Perfil' }
@@ -168,71 +267,173 @@ function buildNav() {
   }
   nav.innerHTML = items.map((it, i) => `
     <button class="nav-item ${i === 0 ? 'active' : ''}" data-nav="${it.id}" onclick="navigate('${it.id}')">
-      <i class="fas ${it.icon}"></i>
-      <span>${it.label}</span>
+      <i class="fas ${it.icon}"></i><span>${it.label}</span>
     </button>
   `).join('');
 }
 
 function navigate(page) {
-  document.querySelectorAll('.nav-item').forEach(b => {
-    b.classList.toggle('active', b.dataset.nav === page);
-  });
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === page));
+  // Map aluno shortcuts
+  if (page === 'exercicios') { renderMuscleStep(); return; }
+  if (page === 'plano') {
+    if (alunoStep.weekPlan) renderWeekPlan();
+    else if (alunoStep.muscle) renderWeekPlan();
+    else if (alunoStep.location) renderMuscleStep();
+    else renderLocationStep();
+    return;
+  }
+  if (page === 'local') { renderLocationStep(); return; }
   const map = {
-    home: renderDashboard,
-    treino: renderTreinoAI,
-    nutricao: renderNutricao,
-    corrida: renderCorrida,
-    perfil: renderPerfil,
-    alunos: renderAlunos,
-    treinos: renderTreinosPT,
-    mensalidades: renderMensalidades,
-    ginasios: renderGinasios,
-    utilizadores: renderUtilizadores
+    home: renderDashboard, nutricao: renderNutricao, corrida: renderCorrida, perfil: renderPerfil,
+    alunos: renderAlunos, treinos: renderTreinosPT, mensalidades: renderMensalidades,
+    ginasios: renderGinasios, utilizadores: renderUtilizadores
   };
   if (map[page]) map[page]();
 }
 
-// ===================== DASHBOARD =====================
+/* ========== PASSO 1: LOCAL ========== */
+function renderLocationStep() {
+  const c = document.getElementById('main-content');
+  c.innerHTML = `
+    <h2 class="step-title">Escolha o que é melhor para si</h2>
+    <div class="location-cards">
+      ${RACYFIT_CONFIG.TRAINING_LOCATIONS.map(loc => `
+        <div class="location-card loc-${loc.id}" onclick="selectLocation('${loc.id}')">
+          <div class="loc-content">
+            <div class="loc-line"></div>
+            <div class="loc-name">${loc.name}</div>
+            <div class="loc-sub">${loc.subtitle}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  // highlight exercicios nav conceptually
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === 'exercicios' || b.dataset.nav === 'plano'));
+}
+
+function selectLocation(id) {
+  alunoStep.location = id;
+  alunoStep.muscle = null;
+  alunoStep.weekPlan = null;
+  renderMuscleStep();
+}
+
+/* ========== PASSO 2: GRUPO MUSCULAR ========== */
+function renderMuscleStep() {
+  const c = document.getElementById('main-content');
+  if (!alunoStep.location) { renderLocationStep(); return; }
+  c.innerHTML = `
+    <button class="btn-back" onclick="renderLocationStep()"><i class="fas fa-arrow-left"></i> Alterar local</button>
+    <h2 class="font-bold mb-4" style="font-size:1.2rem">Exercícios</h2>
+    <p class="text-sm text-muted mb-4">Local: <span class="text-lime">${locLabel(alunoStep.location)}</span></p>
+    <div class="muscle-grid">
+      ${RACYFIT_CONFIG.MUSCLE_GROUPS.map(m => `
+        <div class="muscle-card" onclick="selectMuscle('${m.id}')">
+          <div class="muscle-name">${m.name}</div>
+          <div class="muscle-icon"><i class="fas ${m.icon}"></i></div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === 'exercicios'));
+}
+
+function selectMuscle(id) {
+  alunoStep.muscle = id;
+  // Create or reuse week plan
+  let plan = db.workouts.find(w => w.userId === currentUser.id && w.source === 'plano' && w.location === alunoStep.location && w.muscle === id);
+  if (!plan) {
+    plan = buildWeekPlan(alunoStep.location, id);
+    db.workouts.push(plan);
+    saveDB();
+  }
+  alunoStep.weekPlan = plan;
+  renderWeekPlan();
+}
+
+/* ========== PASSO 3: PLANO 4 SEMANAS ========== */
+function renderWeekPlan() {
+  const c = document.getElementById('main-content');
+  const plan = alunoStep.weekPlan;
+  if (!plan) { renderMuscleStep(); return; }
+  c.innerHTML = `
+    <button class="btn-back" onclick="renderMuscleStep()"><i class="fas fa-arrow-left"></i> Voltar aos exercícios</button>
+    <div class="plan-header">
+      <div class="plan-title">Plano de 4 semanas</div>
+      <div class="plan-sub">Desafie-se</div>
+      <div class="plan-meta">
+        <span>${locLabel(plan.location)}</span> · <span>${muscleLabel(plan.muscle)}</span>
+      </div>
+    </div>
+    ${plan.weeks.map(w => `
+      <div class="week-card">
+        <div class="week-bar w${w.week}"></div>
+        <div class="week-body">
+          <div class="week-title">SEMANA ${w.week}</div>
+          ${w.days.map(d => {
+            const doneCount = d.exercises.filter(e => e.done).length;
+            const allDone = doneCount === d.exercises.length;
+            return `
+              <div class="day-row ${allDone ? 'done' : ''}" onclick="openDay(${w.week},${d.day})">
+                <div class="day-num">${d.day}</div>
+                <div class="day-info">
+                  <div class="day-label">Dia ${d.day}</div>
+                  <div class="day-ex">${d.exercises.length} Exercícios${allDone ? ' · Concluído' : doneCount ? ` · ${doneCount}/${d.exercises.length}` : ''}</div>
+                </div>
+                ${allDone ? '<i class="fas fa-check-circle day-check"></i>' : '<i class="fas fa-chevron-right text-muted" style="font-size:0.8rem"></i>'}
+              </div>`;
+          }).join('')}
+        </div>
+      </div>
+    `).join('')}
+  `;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === 'plano'));
+}
+
+function openDay(weekNum, dayNum) {
+  const plan = alunoStep.weekPlan;
+  const week = plan.weeks.find(w => w.week === weekNum);
+  const day = week.days.find(d => d.day === dayNum);
+  const c = document.getElementById('main-content');
+  const doneCount = day.exercises.filter(e => e.done).length;
+  const pct = Math.round((doneCount / day.exercises.length) * 100);
+  c.innerHTML = `
+    <button class="btn-back" onclick="renderWeekPlan()"><i class="fas fa-arrow-left"></i> Voltar ao plano</button>
+    <h2 class="font-bold mb-1" style="font-size:1.15rem">Semana ${weekNum} · Dia ${dayNum}</h2>
+    <p class="text-sm text-muted mb-3">${muscleLabel(plan.muscle)} · ${locLabel(plan.location)}</p>
+    <div class="progress-bar mb-4"><div class="progress-fill" style="width:${pct}%"></div></div>
+    <div class="card">
+      ${day.exercises.map((ex, i) => `
+        <label class="exercise-item ${ex.done ? 'done' : ''}">
+          <input type="checkbox" ${ex.done ? 'checked' : ''} onchange="toggleDayEx(${weekNum},${dayNum},${i})" />
+          <span><strong>${ex.name}</strong> — ${ex.sets}×${ex.reps} (${ex.rest})</span>
+        </label>
+      `).join('')}
+    </div>
+  `;
+}
+
+function toggleDayEx(weekNum, dayNum, idx) {
+  const plan = alunoStep.weekPlan;
+  const day = plan.weeks.find(w => w.week === weekNum).days.find(d => d.day === dayNum);
+  day.exercises[idx].done = !day.exercises[idx].done;
+  day.completed = day.exercises.every(e => e.done);
+  // sync to db
+  const dbPlan = db.workouts.find(w => w.id === plan.id);
+  if (dbPlan) {
+    dbPlan.weeks = plan.weeks;
+    saveDB();
+  }
+  openDay(weekNum, dayNum);
+}
+
+/* ========== DASHBOARD (não-aluno) ========== */
 function renderDashboard() {
   const c = document.getElementById('main-content');
   const role = currentUser.role;
-
-  if (role === 'Aluno') {
-    const myW = db.workouts.filter(w => w.userId === currentUser.id);
-    const myM = db.meals.filter(m => m.userId === currentUser.id && m.date === todayStr());
-    const myA = db.activities.filter(a => a.userId === currentUser.id);
-    const km = myA.reduce((s, a) => s + a.distance, 0).toFixed(1);
-    const cals = myM.reduce((s, m) => s + m.calories, 0);
-    c.innerHTML = `
-      <div class="mb-6">
-        <h2 style="font-size:1.5rem;font-weight:800">Olá, ${currentUser.name.split(' ')[0]} 👋</h2>
-        <p class="text-sm text-muted">${currentUser.goal} • ${currentUser.province}</p>
-      </div>
-      <div class="stats-grid">
-        <div class="card stat-card"><div class="label">Treinos activos</div><div class="value">${myW.length}</div></div>
-        <div class="card stat-card"><div class="label">Km esta semana</div><div class="value">${km}</div></div>
-        <div class="card stat-card"><div class="label">Calorias hoje</div><div class="value">${cals}</div></div>
-        <div class="card stat-card"><div class="label">Objectivo</div><div class="value" style="font-size:0.9rem;margin-top:0.25rem">${currentUser.goal}</div></div>
-      </div>
-      <div class="card mb-4">
-        <h3 class="font-bold mb-3"><i class="fas fa-fire text-lime"></i> Acções Rápidas</h3>
-        <div class="actions-grid">
-          <button class="action-btn" onclick="navigate('treino')"><i class="fas fa-magic"></i> Gerar Treino IA</button>
-          <button class="action-btn" onclick="navigate('nutricao')"><i class="fas fa-camera"></i> Scanner Nutrição</button>
-          <button class="action-btn" onclick="navigate('corrida')"><i class="fas fa-running"></i> Iniciar Corrida</button>
-          <button class="action-btn" onclick="navigate('perfil')"><i class="fas fa-user"></i> Meu Perfil</button>
-        </div>
-      </div>
-      ${myW.length ? `
-      <div class="card">
-        <h3 class="font-bold mb-2">Último Treino</h3>
-        <p class="text-lime font-bold">${myW[myW.length - 1].title}</p>
-        <p class="text-xs text-muted">${myW[myW.length - 1].level} • ${myW[myW.length - 1].location}</p>
-        <button class="text-sm text-lime mt-2" onclick="navigate('treino')">Ver detalhes →</button>
-      </div>` : ''}
-    `;
-  } else if (role === 'DonoGinasio' || role === 'PersonalTrainer') {
+  if (role === 'DonoGinasio' || role === 'PersonalTrainer') {
     const gym = db.gyms.find(g => g.id === currentUser.gymId);
     const alunos = db.users.filter(u => u.role === 'Aluno' && u.gymId === currentUser.gymId);
     const pagos = alunos.filter(a => a.membershipStatus === 'Pago').length;
@@ -255,8 +456,7 @@ function renderDashboard() {
           <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('treinos')"><i class="fas fa-dumbbell text-lime"></i> Atribuir Treinos</button>
           <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('mensalidades')"><i class="fas fa-money-bill-wave text-lime"></i> Mensalidades (AOA)</button>
         </div>
-      </div>
-    `;
+      </div>`;
   } else {
     c.innerHTML = `
       <div class="mb-6">
@@ -273,182 +473,22 @@ function renderDashboard() {
         <h3 class="font-bold mb-3">Ações</h3>
         <button class="btn btn-ghost btn-full mb-2" style="justify-content:flex-start" onclick="navigate('ginasios')"><i class="fas fa-building text-lime"></i> Gerir Ginásios</button>
         <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('utilizadores')"><i class="fas fa-users text-lime"></i> Gerir Utilizadores</button>
-      </div>
-    `;
+      </div>`;
   }
 }
 
-// ===================== TREINO IA =====================
-function renderTreinoAI() {
-  const c = document.getElementById('main-content');
-  const myW = db.workouts.filter(w => w.userId === currentUser.id).reverse();
-  c.innerHTML = `
-    <h2 class="font-bold mb-4" style="font-size:1.2rem"><i class="fas fa-magic text-lime"></i> Gerador de Treino com IA</h2>
-    <div class="card mb-4 space-y-3">
-      <div class="form-group">
-        <label>Objectivo</label>
-        <select id="ai-goal">
-          <option>Perder peso</option>
-          <option selected>Ganhar massa muscular</option>
-          <option>Condicionamento</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Onde vai treinar?</label>
-        <select id="ai-location">
-          <option>Em casa sem equipamento</option>
-          <option selected>No ginásio</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Dias por semana</label>
-        <select id="ai-days"><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
-      </div>
-      <div class="form-group">
-        <label>Lesões ou limitações (opcional)</label>
-        <input id="ai-injuries" type="text" placeholder="Ex: joelho direito, ombro..." />
-      </div>
-      <button class="btn btn-lime btn-full" onclick="generateAIWorkout()">
-        <i class="fas fa-robot"></i> Gerar Meu Treino com IA
-      </button>
-    </div>
-    <div id="ai-result"></div>
-    <h3 class="font-bold mb-3 mt-4">Os Meus Treinos</h3>
-    <div class="space-y-3">
-      ${myW.length === 0
-        ? '<p class="text-sm text-muted">Ainda não tem treinos. Gere um com IA!</p>'
-        : myW.map(w => workoutCardHTML(w)).join('')}
-    </div>
-  `;
-}
-
-function workoutCardHTML(w) {
-  const done = w.exercises.filter(e => e.done).length;
-  const pct = Math.round((done / w.exercises.length) * 100);
-  return `
-    <div class="card workout-card">
-      <div class="workout-header">
-        <div>
-          <p class="font-bold text-lime">${w.title}</p>
-          <p class="text-xs text-muted">${w.level} • ${w.location} • ${w.source === 'ai' ? '🤖 IA' : w.source === 'pt' ? 'PT' : 'Manual'}</p>
-        </div>
-        <span class="text-xs" style="background:var(--bg-hover);padding:0.2rem 0.5rem;border-radius:0.5rem">${done}/${w.exercises.length}</span>
-      </div>
-      <div class="progress-bar mt-2 mb-3"><div class="progress-fill" style="width:${pct}%"></div></div>
-      <div class="exercise-list">
-        ${w.exercises.map((ex, i) => `
-          <label class="exercise-item ${ex.done ? 'done' : ''}">
-            <input type="checkbox" ${ex.done ? 'checked' : ''} onchange="toggleExercise('${w.id}',${i})" />
-            <span>${ex.name} — ${ex.sets}x${ex.reps} (${ex.rest})</span>
-          </label>
-        `).join('')}
-      </div>
-    </div>
-  `;
-}
-
-function toggleExercise(wid, idx) {
-  const w = db.workouts.find(x => x.id === wid);
-  if (w) { w.exercises[idx].done = !w.exercises[idx].done; saveDB(); renderTreinoAI(); }
-}
-
-function generateAIWorkout() {
-  const goal = document.getElementById('ai-goal').value;
-  const location = document.getElementById('ai-location').value;
-  const days = document.getElementById('ai-days').value;
-  const injuries = document.getElementById('ai-injuries').value;
-  const result = document.getElementById('ai-result');
-  result.innerHTML = `<div class="card text-center" style="padding:1.5rem"><i class="fas fa-spinner fa-spin text-lime" style="font-size:1.75rem"></i><p class="mt-2">A IA está a criar o seu plano...</p></div>`;
-
-  setTimeout(() => {
-    const isHome = location.includes('casa');
-    const isLose = goal.includes('Perder');
-    const isMuscle = goal.includes('massa');
-    let exercises = [];
-
-    if (isHome) {
-      exercises = [
-        { name: 'Agachamento corporal', sets: 4, reps: '15', rest: '45s', video: '#', done: false },
-        { name: 'Flexões (ou joelhos)', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-        { name: 'Lunges alternados', sets: 3, reps: '10/perna', rest: '45s', video: '#', done: false },
-        { name: 'Prancha', sets: 3, reps: '40s', rest: '30s', video: '#', done: false },
-        { name: 'Burpees', sets: 3, reps: '8', rest: '60s', video: '#', done: false },
-        { name: 'Elevação de gémeos', sets: 3, reps: '20', rest: '30s', video: '#', done: false }
-      ];
-    } else if (isMuscle) {
-      exercises = [
-        { name: 'Agachamento com barra', sets: 4, reps: '8-10', rest: '90s', video: '#', done: false },
-        { name: 'Supino reto', sets: 4, reps: '8-10', rest: '90s', video: '#', done: false },
-        { name: 'Remada curvada', sets: 4, reps: '8-10', rest: '90s', video: '#', done: false },
-        { name: 'Desenvolvimento militar', sets: 3, reps: '10', rest: '75s', video: '#', done: false },
-        { name: 'Rosca directa', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-        { name: 'Extensão de tríceps', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-        { name: 'Elevação lateral', sets: 3, reps: '15', rest: '45s', video: '#', done: false }
-      ];
-    } else if (isLose) {
-      exercises = [
-        { name: 'Agachamento goblet', sets: 3, reps: '15', rest: '45s', video: '#', done: false },
-        { name: 'Swing com kettlebell', sets: 4, reps: '20', rest: '40s', video: '#', done: false },
-        { name: 'Remada no cabo', sets: 3, reps: '12', rest: '45s', video: '#', done: false },
-        { name: 'Press no cabo', sets: 3, reps: '15', rest: '40s', video: '#', done: false },
-        { name: 'Mountain climbers', sets: 3, reps: '30s', rest: '30s', video: '#', done: false },
-        { name: 'Prancha com toque no ombro', sets: 3, reps: '20', rest: '30s', video: '#', done: false }
-      ];
-    } else {
-      exercises = [
-        { name: 'Corrida na passadeira', sets: 1, reps: '20 min', rest: '-', video: '#', done: false },
-        { name: 'Agachamento', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-        { name: 'Flexões', sets: 3, reps: '12', rest: '45s', video: '#', done: false },
-        { name: 'Remada', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-        { name: 'Core circuit', sets: 3, reps: '45s', rest: '30s', video: '#', done: false }
-      ];
-    }
-
-    if (injuries.toLowerCase().includes('joelho')) {
-      exercises = exercises.filter(e => !/agachamento|lunges/i.test(e.name));
-      exercises.unshift({ name: 'Leg press (amplitude reduzida)', sets: 3, reps: '12', rest: '60s', video: '#', done: false });
-    }
-
-    const title = `Plano ${goal} – ${days}x/semana (${isHome ? 'Casa' : 'Ginásio'})`;
-    db.workouts.push({
-      id: 'w' + Date.now(), userId: currentUser.id, title,
-      level: isMuscle ? 'Intermédio' : 'Iniciante',
-      location: isHome ? 'Casa' : 'Ginásio',
-      exercises, createdAt: todayStr(), source: 'ai'
-    });
-    saveDB();
-    result.innerHTML = `
-      <div class="card mb-4" style="border-color:rgba(132,204,22,0.35)">
-        <div class="flex gap-2 mb-1" style="align-items:center"><i class="fas fa-check-circle text-lime"></i><strong>Treino gerado e guardado!</strong></div>
-        <p class="text-sm text-muted">A IA criou um plano de ${exercises.length} exercícios adaptado ao seu objectivo${injuries ? ' e limitações' : ''}.</p>
-      </div>`;
-    renderTreinoAI();
-    toast('Plano de treino criado com sucesso!');
-  }, 1600);
-}
-
-// ===================== NUTRIÇÃO =====================
+/* ========== NUTRIÇÃO ========== */
 const angolanFoods = {
-  'funge': { cal: 180, p: 2, c: 40, f: 1 },
-  'calulu': { cal: 280, p: 18, c: 12, f: 18 },
-  'mufete': { cal: 320, p: 25, c: 8, f: 20 },
-  'feijão de óleo de palma': { cal: 250, p: 12, c: 28, f: 12 },
-  'feijao': { cal: 220, p: 12, c: 30, f: 8 },
-  'arroz': { cal: 200, p: 4, c: 45, f: 0.5 },
-  'peixe grelhado': { cal: 180, p: 28, c: 0, f: 7 },
-  'peixe': { cal: 160, p: 25, c: 0, f: 6 },
-  'mandioca': { cal: 160, p: 1, c: 38, f: 0.3 },
-  'banana-pão': { cal: 120, p: 1, c: 30, f: 0.3 },
-  'banana': { cal: 90, p: 1, c: 23, f: 0.3 },
-  'frango grelhado': { cal: 220, p: 35, c: 0, f: 8 },
-  'frango': { cal: 200, p: 30, c: 0, f: 8 },
-  'muamba': { cal: 350, p: 22, c: 15, f: 22 },
-  'cacusso': { cal: 190, p: 24, c: 2, f: 9 },
-  'kitaba': { cal: 280, p: 8, c: 12, f: 22 },
-  'ovo': { cal: 80, p: 7, c: 1, f: 5 },
-  'pão': { cal: 150, p: 5, c: 28, f: 2 },
-  'café': { cal: 5, p: 0, c: 1, f: 0 },
-  'batata doce': { cal: 110, p: 2, c: 26, f: 0.1 },
+  'funge': { cal: 180, p: 2, c: 40, f: 1 }, 'calulu': { cal: 280, p: 18, c: 12, f: 18 },
+  'mufete': { cal: 320, p: 25, c: 8, f: 20 }, 'feijão de óleo de palma': { cal: 250, p: 12, c: 28, f: 12 },
+  'feijao': { cal: 220, p: 12, c: 30, f: 8 }, 'arroz': { cal: 200, p: 4, c: 45, f: 0.5 },
+  'peixe grelhado': { cal: 180, p: 28, c: 0, f: 7 }, 'peixe': { cal: 160, p: 25, c: 0, f: 6 },
+  'mandioca': { cal: 160, p: 1, c: 38, f: 0.3 }, 'banana-pão': { cal: 120, p: 1, c: 30, f: 0.3 },
+  'banana': { cal: 90, p: 1, c: 23, f: 0.3 }, 'frango grelhado': { cal: 220, p: 35, c: 0, f: 8 },
+  'frango': { cal: 200, p: 30, c: 0, f: 8 }, 'muamba': { cal: 350, p: 22, c: 15, f: 22 },
+  'cacusso': { cal: 190, p: 24, c: 2, f: 9 }, 'kitaba': { cal: 280, p: 8, c: 12, f: 22 },
+  'ovo': { cal: 80, p: 7, c: 1, f: 5 }, 'pão': { cal: 150, p: 5, c: 28, f: 2 },
+  'café': { cal: 5, p: 0, c: 1, f: 0 }, 'batata doce': { cal: 110, p: 2, c: 26, f: 0.1 },
   'couve': { cal: 40, p: 3, c: 6, f: 0.5 }
 };
 
@@ -461,14 +501,10 @@ function renderNutricao() {
   const totalF = todayMeals.reduce((s, m) => s + m.fat, 0);
   const goal = RACYFIT_CONFIG.DEFAULT_GOAL_CALORIES;
   const pct = Math.min(100, Math.round((totalCals / goal) * 100));
-
   c.innerHTML = `
-    <h2 class="font-bold mb-4" style="font-size:1.2rem"><i class="fas fa-utensils text-lime"></i> Diário Alimentar</h2>
+    <h2 class="font-bold mb-4" style="font-size:1.2rem"><i class="fas fa-utensils text-lime"></i> Registo Nutricional Angolano</h2>
     <div class="card mb-4">
-      <div class="flex-between text-sm mb-1">
-        <span>Calorias hoje</span>
-        <strong>${totalCals} / ${goal} kcal</strong>
-      </div>
+      <div class="flex-between text-sm mb-1"><span>Calorias hoje</span><strong>${totalCals} / ${goal} kcal</strong></div>
       <div class="progress-bar mb-3"><div class="progress-fill" style="width:${pct}%"></div></div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.5rem;text-align:center;font-size:0.75rem">
         <div><div class="text-muted">Proteínas</div><div class="font-bold text-lime">${totalP}g</div></div>
@@ -477,7 +513,7 @@ function renderNutricao() {
       </div>
     </div>
     <div class="card mb-4 space-y-3">
-      <h3 class="font-bold text-sm"><i class="fas fa-robot text-lime"></i> Scanner Nutricional Angolano (IA)</h3>
+      <h3 class="font-bold text-sm">Identificar refeição</h3>
       <div class="form-group">
         <label>Escreva o que comeu</label>
         <textarea id="meal-desc" rows="2" placeholder="Ex: funge com calulu de peixe e feijão de óleo de palma"></textarea>
@@ -490,95 +526,74 @@ function renderNutricao() {
         </select>
       </div>
       <div class="flex gap-2">
-        <button class="btn btn-lime" style="flex:1" onclick="analyzeMealAI()"><i class="fas fa-magic"></i> Analisar com IA</button>
+        <button class="btn btn-lime" style="flex:1" onclick="analyzeMeal()"><i class="fas fa-search"></i> Identificar</button>
         <label class="btn btn-ghost" style="flex:1;cursor:pointer">
           <i class="fas fa-camera"></i> Foto
           <input type="file" accept="image/*" capture="environment" class="hide" onchange="handleMealPhoto(this)" />
         </label>
       </div>
-      <div id="meal-ai-result"></div>
+      <div id="meal-result"></div>
     </div>
     <h3 class="font-bold mb-3">Refeições de hoje</h3>
     <div class="space-y-2">
-      ${todayMeals.length === 0
-        ? '<p class="text-sm text-muted">Nenhuma refeição registada hoje.</p>'
-        : todayMeals.map(m => `
+      ${todayMeals.length === 0 ? '<p class="text-sm text-muted">Nenhuma refeição registada hoje.</p>' :
+        todayMeals.map(m => `
           <div class="card flex-between">
             <div>
               <p class="text-sm font-bold">${m.description}</p>
               <p class="text-xs text-muted">${m.type} • ${m.calories} kcal • P${m.protein} C${m.carbs} G${m.fat}</p>
             </div>
             <button onclick="deleteMeal('${m.id}')" style="color:var(--red)"><i class="fas fa-trash"></i></button>
-          </div>
-        `).join('')}
-    </div>
-  `;
+          </div>`).join('')}
+    </div>`;
 }
 
-function analyzeMealAI() {
+function analyzeMeal() {
   const desc = document.getElementById('meal-desc').value.trim().toLowerCase();
   if (!desc) { toast('Descreva a refeição', true); return; }
   const type = document.getElementById('meal-type').value;
-  const el = document.getElementById('meal-ai-result');
-  el.innerHTML = `<p class="text-sm text-muted pulse"><i class="fas fa-spinner fa-spin"></i> A IA está a analisar alimentos angolanos...</p>`;
-
+  const el = document.getElementById('meal-result');
+  el.innerHTML = `<p class="text-sm text-muted pulse"><i class="fas fa-spinner fa-spin"></i> A identificar alimentos...</p>`;
   setTimeout(() => {
     let cal = 0, p = 0, c = 0, f = 0, found = [];
     for (const [food, vals] of Object.entries(angolanFoods)) {
-      if (desc.includes(food)) {
-        cal += vals.cal; p += vals.p; c += vals.c; f += vals.f;
-        found.push(food);
-      }
+      if (desc.includes(food)) { cal += vals.cal; p += vals.p; c += vals.c; f += vals.f; found.push(food); }
     }
     if (!found.length) { cal = 450; p = 20; c = 50; f = 15; found = ['refeição genérica']; }
     if (found.length > 2) { cal = Math.round(cal * 0.85); p = Math.round(p * 0.85); c = Math.round(c * 0.85); f = Math.round(f * 0.85); }
     el.innerHTML = `
       <div style="background:var(--bg-hover);border-radius:0.75rem;padding:0.75rem;margin-top:0.5rem">
-        <p class="text-sm font-bold mb-1">Identificado: ${found.join(', ')}</p>
+        <p class="text-sm font-bold mb-1">Refeição identificada: ${found.join(', ')}</p>
         <p class="text-xs text-muted mb-2">${cal} kcal • P ${p}g • C ${c}g • G ${f}g</p>
-        <button class="btn btn-lime btn-full btn-sm" onclick="saveMealFromAI('${desc.replace(/'/g, "\\'")}', '${type}', ${cal}, ${p}, ${c}, ${f})">Guardar no Diário</button>
+        <button class="btn btn-lime btn-full btn-sm" onclick="saveMeal('${desc.replace(/'/g,"\\'")}', '${type}', ${cal}, ${p}, ${c}, ${f})">Guardar no Diário</button>
       </div>`;
-  }, 1100);
+  }, 900);
 }
-
 function handleMealPhoto(input) {
   if (!input.files?.[0]) return;
-  document.getElementById('meal-desc').value = 'Prato típico angolano (foto analisada)';
-  toast('Foto recebida! A IA irá estimar com base em pratos comuns.');
-  analyzeMealAI();
+  document.getElementById('meal-desc').value = 'Prato típico angolano (foto)';
+  toast('Foto recebida. A estimar com base em pratos comuns.');
+  analyzeMeal();
 }
-
-function saveMealFromAI(desc, type, cal, p, c, f) {
-  db.meals.push({
-    id: 'm' + Date.now(), userId: currentUser.id, date: todayStr(), type,
-    description: desc.charAt(0).toUpperCase() + desc.slice(1),
-    calories: cal, protein: p, carbs: c, fat: f
-  });
-  saveDB();
-  toast('Refeição guardada!');
-  renderNutricao();
+function saveMeal(desc, type, cal, p, c, f) {
+  db.meals.push({ id: 'm' + Date.now(), userId: currentUser.id, date: todayStr(), type,
+    description: desc.charAt(0).toUpperCase() + desc.slice(1), calories: cal, protein: p, carbs: c, fat: f });
+  saveDB(); toast('Refeição guardada!'); renderNutricao();
 }
+function deleteMeal(id) { db.meals = db.meals.filter(m => m.id !== id); saveDB(); renderNutricao(); }
 
-function deleteMeal(id) {
-  db.meals = db.meals.filter(m => m.id !== id);
-  saveDB();
-  renderNutricao();
-}
-
-// ===================== CORRIDA / GPS =====================
+/* ========== CORRIDA GPS ========== */
 let tracking = false, watchId = null, startTime = null, path = [], totalDist = 0;
 
 function renderCorrida() {
   const c = document.getElementById('main-content');
   const myActs = db.activities.filter(a => a.userId === currentUser.id).sort((a, b) => b.date.localeCompare(a.date));
   const ranking = computeRanking();
-
   c.innerHTML = `
     <h2 class="font-bold mb-4" style="font-size:1.2rem"><i class="fas fa-running text-lime"></i> Corrida & Comunidade</h2>
     <div class="card mb-4">
       <div class="map-box" id="map-placeholder">
-        <i class="fas fa-map-marked-alt" style="font-size:1.75rem;margin-bottom:0.5rem"></i>
-        GPS pronto para iniciar
+        <i class="fas fa-map-marked-alt" style="font-size:1.75rem;margin-bottom:0.5rem"></i>GPS pronto para iniciar
       </div>
       <div class="live-stats">
         <div><div class="label">Distância</div><div class="value lime" id="live-dist">0.00 km</div></div>
@@ -600,85 +615,59 @@ function renderCorrida() {
               <p class="text-xs text-muted">${r.province}</p>
             </div>
             <span class="font-bold text-sm">${r.km.toFixed(1)} km</span>
-          </div>
-        `).join('')}
+          </div>`).join('')}
       </div>
     </div>
     <h3 class="font-bold mb-3">As Minhas Actividades</h3>
     <div class="space-y-2">
-      ${myActs.length === 0
-        ? '<p class="text-sm text-muted">Nenhuma actividade ainda.</p>'
-        : myActs.map(a => `
+      ${myActs.length === 0 ? '<p class="text-sm text-muted">Nenhuma actividade ainda.</p>' :
+        myActs.map(a => `
           <div class="card flex-between">
             <div>
-              <p class="text-sm font-bold"><i class="fas fa-${a.type === 'Corrida' ? 'running' : a.type === 'Ciclismo' ? 'bicycle' : 'walking'} text-lime"></i> ${a.type}</p>
+              <p class="text-sm font-bold"><i class="fas fa-${a.type === 'Corrida' ? 'running' : 'walking'} text-lime"></i> ${a.type}</p>
               <p class="text-xs text-muted">${a.date} • ${a.duration} min • ritmo ${a.pace}</p>
             </div>
             <div style="text-align:right">
               <p class="font-bold text-lime">${a.distance} km</p>
               <p class="text-xs text-muted">${a.calories} kcal</p>
             </div>
-          </div>
-        `).join('')}
-    </div>
-  `;
+          </div>`).join('')}
+    </div>`;
 }
-
 function computeRanking() {
   const map = {};
   db.activities.forEach(a => { map[a.userId] = (map[a.userId] || 0) + a.distance; });
-  return Object.entries(map)
-    .map(([uid, km]) => {
-      const u = db.users.find(x => x.id === uid);
-      return { userId: uid, name: u?.name || 'Anónimo', province: u?.province || '-', km };
-    })
-    .sort((a, b) => b.km - a.km)
-    .slice(0, 10);
+  return Object.entries(map).map(([uid, km]) => {
+    const u = db.users.find(x => x.id === uid);
+    return { userId: uid, name: u?.name || 'Anónimo', province: u?.province || '-', km };
+  }).sort((a, b) => b.km - a.km).slice(0, 10);
 }
-
-function toggleTracking() {
-  tracking ? stopTracking() : startTracking();
-}
-
+function toggleTracking() { tracking ? stopTracking() : startTracking(); }
 function startTracking() {
   if (!navigator.geolocation) { toast('GPS não disponível', true); return; }
   tracking = true; path = []; totalDist = 0; startTime = Date.now();
   const btn = document.getElementById('btn-start-run');
   btn.innerHTML = '<i class="fas fa-stop"></i> Terminar Actividade';
-  btn.classList.remove('btn-lime');
-  btn.style.background = 'var(--red)';
-  btn.style.color = '#fff';
+  btn.classList.remove('btn-lime'); btn.style.background = 'var(--red)'; btn.style.color = '#fff';
   document.getElementById('map-placeholder').innerHTML = '<i class="fas fa-satellite-dish text-lime pulse" style="font-size:1.75rem;margin-bottom:0.5rem"></i>A seguir percurso...';
-  watchId = navigator.geolocation.watchPosition(onPosition, err => toast('Erro GPS: ' + err.message, true), {
-    enableHighAccuracy: true, maximumAge: 2000, timeout: 10000
-  });
+  watchId = navigator.geolocation.watchPosition(onPosition, err => toast('Erro GPS: ' + err.message, true), { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
   window._runTimer = setInterval(updateLiveUI, 1000);
 }
-
 function onPosition(pos) {
   const { latitude, longitude } = pos.coords;
-  if (path.length) {
-    const prev = path[path.length - 1];
-    totalDist += haversine(prev.lat, prev.lng, latitude, longitude);
-  }
-  path.push({ lat: latitude, lng: longitude, t: Date.now() });
-  updateLiveUI();
+  if (path.length) { const prev = path[path.length - 1]; totalDist += haversine(prev.lat, prev.lng, latitude, longitude); }
+  path.push({ lat: latitude, lng: longitude, t: Date.now() }); updateLiveUI();
 }
-
 function updateLiveUI() {
   if (!tracking) return;
   const elapsed = Math.floor((Date.now() - startTime) / 1000);
-  const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
-  const secs = String(elapsed % 60).padStart(2, '0');
-  document.getElementById('live-time').textContent = `${mins}:${secs}`;
+  document.getElementById('live-time').textContent = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
   document.getElementById('live-dist').textContent = totalDist.toFixed(2) + ' km';
   if (totalDist > 0.05) {
     const paceSec = elapsed / totalDist;
-    document.getElementById('live-pace').textContent =
-      `${Math.floor(paceSec / 60)}:${String(Math.floor(paceSec % 60)).padStart(2, '0')}`;
+    document.getElementById('live-pace').textContent = `${Math.floor(paceSec / 60)}:${String(Math.floor(paceSec % 60)).padStart(2, '0')}`;
   }
 }
-
 function stopTracking() {
   tracking = false;
   if (watchId) navigator.geolocation.clearWatch(watchId);
@@ -690,39 +679,29 @@ function stopTracking() {
   const paceSec = elapsed / dist;
   const pace = `${Math.floor(paceSec / 60)}:${String(Math.floor(paceSec % 60)).padStart(2, '0')}`;
   const type = dist > 3 && paceSec < 420 ? 'Corrida' : 'Caminhada';
-  db.activities.push({
-    id: 'a' + Date.now(), userId: currentUser.id, type, distance: dist,
-    duration: durationMin, calories, path: path.slice(0, 50), date: todayStr(), pace
-  });
-  saveDB();
-  toast(`Actividade guardada: ${dist} km em ${durationMin} min`);
-  renderCorrida();
+  db.activities.push({ id: 'a' + Date.now(), userId: currentUser.id, type, distance: dist, duration: durationMin, calories, path: path.slice(0, 50), date: todayStr(), pace });
+  saveDB(); toast(`Actividade guardada: ${dist} km em ${durationMin} min`); renderCorrida();
 }
-
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// ===================== B2B: ALUNOS =====================
+/* ========== B2B ========== */
 function renderAlunos() {
   const c = document.getElementById('main-content');
   const alunos = db.users.filter(u => u.role === 'Aluno' && (currentUser.role === 'SuperAdmin' || u.gymId === currentUser.gymId));
   c.innerHTML = `
     <div class="flex-between mb-4">
       <h2 class="font-bold" style="font-size:1.2rem">Alunos</h2>
-      <button class="btn btn-lime btn-sm" onclick="document.getElementById('add-aluno-form').classList.toggle('hide')">
-        <i class="fas fa-plus"></i> Novo
-      </button>
+      <button class="btn btn-lime btn-sm" onclick="document.getElementById('add-aluno-form').classList.toggle('hide')"><i class="fas fa-plus"></i> Novo</button>
     </div>
     <div id="add-aluno-form" class="card mb-4 hide space-y-3">
       <input id="new-aluno-name" placeholder="Nome completo" />
       <input id="new-aluno-email" placeholder="Email" type="email" />
       <input id="new-aluno-phone" placeholder="Telefone" />
-      <select id="new-aluno-province">
-        ${RACYFIT_CONFIG.PROVINCES.slice(0, 6).map(p => `<option>${p}</option>`).join('')}
-      </select>
+      <select id="new-aluno-province">${RACYFIT_CONFIG.PROVINCES.slice(0, 6).map(p => `<option>${p}</option>`).join('')}</select>
       <button class="btn btn-lime btn-full" onclick="addAluno()">Cadastrar Aluno</button>
     </div>
     <div class="space-y-2">
@@ -730,83 +709,53 @@ function renderAlunos() {
         const acts = db.activities.filter(x => x.userId === a.id).length;
         const works = db.workouts.filter(x => x.userId === a.id).length;
         const sc = a.membershipStatus === 'Pago' ? 'status-pago' : a.membershipStatus === 'Atrasado' ? 'status-atrasado' : 'status-pendente';
-        return `
-          <div class="card">
-            <div class="flex-between">
-              <div>
-                <p class="font-bold">${a.name}</p>
-                <p class="text-xs text-muted">${a.phone || '-'} • ${a.province}</p>
-                <p class="text-xs mt-1">Treinos: ${works} • Actividades: ${acts}</p>
-              </div>
-              <div style="text-align:right">
-                <span class="status-badge ${sc}">${a.membershipStatus || 'Sem plano'}</span>
-                <div class="mt-2">
-                  <button class="btn btn-ghost btn-sm" onclick="assignWorkout('${a.id}')">Atribuir Treino</button>
-                </div>
-              </div>
-            </div>
-          </div>`;
+        return `<div class="card"><div class="flex-between"><div>
+          <p class="font-bold">${a.name}</p>
+          <p class="text-xs text-muted">${a.phone || '-'} • ${a.province}</p>
+          <p class="text-xs mt-1">Treinos: ${works} • Actividades: ${acts}</p>
+        </div><div style="text-align:right">
+          <span class="status-badge ${sc}">${a.membershipStatus || 'Sem plano'}</span>
+          <div class="mt-2"><button class="btn btn-ghost btn-sm" onclick="assignWorkout('${a.id}')">Atribuir Treino</button></div>
+        </div></div></div>`;
       }).join('') || '<p class="text-muted">Nenhum aluno cadastrado.</p>'}
-    </div>
-  `;
+    </div>`;
 }
-
 function addAluno() {
   const name = document.getElementById('new-aluno-name').value.trim();
   const email = document.getElementById('new-aluno-email').value.trim().toLowerCase();
   const phone = document.getElementById('new-aluno-phone').value.trim();
   const province = document.getElementById('new-aluno-province').value;
   if (!name || !email) { toast('Nome e email obrigatórios', true); return; }
-  db.users.push({
-    id: 'u' + Date.now(), name, email, password: '123456', role: 'Aluno',
-    phone, province, goal: 'Condicionamento físico', gymId: currentUser.gymId,
-    membershipStatus: 'Pendente', lastPayment: null
-  });
-  saveDB();
-  toast('Aluno cadastrado!');
-  renderAlunos();
+  db.users.push({ id: 'u' + Date.now(), name, email, password: '123456', role: 'Aluno', phone, province, goal: 'Condicionamento físico', gymId: currentUser.gymId, membershipStatus: 'Pendente', lastPayment: null });
+  saveDB(); toast('Aluno cadastrado!'); renderAlunos();
 }
-
 function assignWorkout(alunoId) {
   db.workouts.push({
-    id: 'w' + Date.now(), userId: alunoId,
-    title: 'Treino Personalizado – ' + currentUser.name,
+    id: 'w' + Date.now(), userId: alunoId, title: 'Orientação de Treino – ' + currentUser.name,
     level: 'Intermédio', location: 'Ginásio',
     exercises: [
-      { name: 'Agachamento', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-      { name: 'Supino', sets: 3, reps: '10', rest: '90s', video: '#', done: false },
-      { name: 'Remada', sets: 3, reps: '12', rest: '60s', video: '#', done: false },
-      { name: 'Prancha', sets: 3, reps: '40s', rest: '30s', video: '#', done: false }
-    ],
-    createdAt: todayStr(), source: 'pt'
+      { name: 'Agachamento', sets: 3, reps: '12', rest: '60s', done: false },
+      { name: 'Supino', sets: 3, reps: '10', rest: '90s', done: false },
+      { name: 'Remada', sets: 3, reps: '12', rest: '60s', done: false },
+      { name: 'Prancha', sets: 3, reps: '40s', rest: '30s', done: false }
+    ], createdAt: todayStr(), source: 'pt'
   });
-  saveDB();
-  toast('Plano de treino atribuído!');
+  saveDB(); toast('Orientação de treino atribuída!');
 }
-
-// ===================== B2B: TREINOS & MENSALIDADES =====================
 function renderTreinosPT() {
   const c = document.getElementById('main-content');
   const alunos = db.users.filter(u => u.role === 'Aluno' && u.gymId === currentUser.gymId);
   c.innerHTML = `
     <h2 class="font-bold mb-4" style="font-size:1.2rem">Atribuir Planos de Treino</h2>
-    <p class="text-sm text-muted mb-4">Seleccione um aluno e atribua um plano personalizado.</p>
+    <p class="text-sm text-muted mb-4">Seleccione um aluno e atribua uma orientação de treino.</p>
     <div class="space-y-2">
       ${alunos.map(a => {
         const ws = db.workouts.filter(w => w.userId === a.id).length;
-        return `
-          <div class="card flex-between">
-            <div>
-              <p class="font-bold">${a.name}</p>
-              <p class="text-xs text-muted">${ws} treino(s) activo(s)</p>
-            </div>
-            <button class="btn btn-lime btn-sm" onclick="assignWorkout('${a.id}'); renderTreinosPT();">Atribuir</button>
-          </div>`;
+        return `<div class="card flex-between"><div><p class="font-bold">${a.name}</p><p class="text-xs text-muted">${ws} treino(s)</p></div>
+          <button class="btn btn-lime btn-sm" onclick="assignWorkout('${a.id}'); renderTreinosPT();">Atribuir</button></div>`;
       }).join('') || '<p class="text-muted">Sem alunos.</p>'}
-    </div>
-  `;
+    </div>`;
 }
-
 function renderMensalidades() {
   const c = document.getElementById('main-content');
   const gym = db.gyms.find(g => g.id === currentUser.gymId);
@@ -819,38 +768,24 @@ function renderMensalidades() {
       ${alunos.map(a => {
         const status = a.membershipStatus || 'Pendente';
         const sc = status === 'Pago' ? 'status-pago' : status === 'Atrasado' ? 'status-atrasado' : 'status-pendente';
-        return `
-          <div class="card flex-between">
-            <div>
-              <p class="font-bold">${a.name}</p>
-              <p class="text-xs text-muted">Último pagamento: ${a.lastPayment || 'Nunca'}</p>
-            </div>
-            <div class="flex gap-2" style="align-items:center">
-              <span class="status-badge ${sc}">${status}</span>
-              <select onchange="updateMembership('${a.id}', this.value)" style="width:auto;padding:0.3rem 0.5rem;font-size:0.75rem">
-                <option value="Pago" ${status === 'Pago' ? 'selected' : ''}>Pago</option>
-                <option value="Pendente" ${status === 'Pendente' ? 'selected' : ''}>Pendente</option>
-                <option value="Atrasado" ${status === 'Atrasado' ? 'selected' : ''}>Atrasado</option>
-              </select>
-            </div>
-          </div>`;
+        return `<div class="card flex-between"><div>
+          <p class="font-bold">${a.name}</p>
+          <p class="text-xs text-muted">Último pagamento: ${a.lastPayment || 'Nunca'}</p>
+        </div><div class="flex gap-2" style="align-items:center">
+          <span class="status-badge ${sc}">${status}</span>
+          <select onchange="updateMembership('${a.id}', this.value)" style="width:auto;padding:0.3rem 0.5rem;font-size:0.75rem">
+            <option value="Pago" ${status === 'Pago' ? 'selected' : ''}>Pago</option>
+            <option value="Pendente" ${status === 'Pendente' ? 'selected' : ''}>Pendente</option>
+            <option value="Atrasado" ${status === 'Atrasado' ? 'selected' : ''}>Atrasado</option>
+          </select>
+        </div></div>`;
       }).join('') || '<p class="text-muted">Sem alunos.</p>'}
-    </div>
-  `;
+    </div>`;
 }
-
 function updateMembership(uid, status) {
   const u = db.users.find(x => x.id === uid);
-  if (u) {
-    u.membershipStatus = status;
-    if (status === 'Pago') u.lastPayment = todayStr();
-    saveDB();
-    toast('Estado actualizado');
-    renderMensalidades();
-  }
+  if (u) { u.membershipStatus = status; if (status === 'Pago') u.lastPayment = todayStr(); saveDB(); toast('Estado actualizado'); renderMensalidades(); }
 }
-
-// ===================== SUPERADMIN =====================
 function renderGinasios() {
   const c = document.getElementById('main-content');
   c.innerHTML = `
@@ -868,60 +803,41 @@ function renderGinasios() {
       ${db.gyms.map(g => {
         const owner = db.users.find(u => u.id === g.ownerId);
         const alunos = db.users.filter(u => u.gymId === g.id && u.role === 'Aluno').length;
-        return `
-          <div class="card">
-            <p class="font-bold text-lime">${g.name}</p>
-            <p class="text-xs text-muted">${g.location} • NIF: ${g.nif}</p>
-            <p class="text-xs mt-1">Plano: ${g.plan} • Dono: ${owner?.name || '-'} • Alunos: ${alunos}</p>
-          </div>`;
+        return `<div class="card"><p class="font-bold text-lime">${g.name}</p>
+          <p class="text-xs text-muted">${g.location} • NIF: ${g.nif}</p>
+          <p class="text-xs mt-1">Plano: ${g.plan} • Dono: ${owner?.name || '-'} • Alunos: ${alunos}</p></div>`;
       }).join('')}
-    </div>
-  `;
+    </div>`;
 }
-
 function addGym() {
   const name = document.getElementById('gym-name').value.trim();
   const loc = document.getElementById('gym-loc').value.trim();
   const nif = document.getElementById('gym-nif').value.trim();
   if (!name) return;
   db.gyms.push({ id: 'g' + Date.now(), name, location: loc, nif, plan: 'Básico', ownerId: null, monthlyFee: 10000 });
-  saveDB();
-  toast('Ginásio adicionado');
-  renderGinasios();
+  saveDB(); toast('Ginásio adicionado'); renderGinasios();
 }
-
 function renderUtilizadores() {
   const c = document.getElementById('main-content');
   c.innerHTML = `
     <h2 class="font-bold mb-4" style="font-size:1.2rem">Utilizadores</h2>
     <div class="space-y-2">
       ${db.users.map(u => `
-        <div class="card flex-between">
-          <div>
-            <p class="font-bold">${u.name}</p>
-            <p class="text-xs text-muted">${u.email} • ${u.province}</p>
-          </div>
-          <span class="text-xs" style="background:var(--bg-hover);padding:0.2rem 0.5rem;border-radius:0.5rem">${roleLabel(u.role)}</span>
+        <div class="card flex-between"><div>
+          <p class="font-bold">${u.name}</p>
+          <p class="text-xs text-muted">${u.email} • ${u.province}</p>
         </div>
-      `).join('')}
-    </div>
-  `;
+        <span class="text-xs" style="background:var(--bg-hover);padding:0.2rem 0.5rem;border-radius:0.5rem">${roleLabel(u.role)}</span></div>`).join('')}
+    </div>`;
 }
-
-// ===================== PERFIL =====================
 function renderPerfil() {
   const c = document.getElementById('main-content');
   c.innerHTML = `
     <h2 class="font-bold mb-4" style="font-size:1.2rem">Meu Perfil</h2>
     <div class="card space-y-3">
       <div class="flex gap-3" style="align-items:center">
-        <div style="width:64px;height:64px;border-radius:50%;background:var(--lime-bg);display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:var(--lime)">
-          <i class="fas fa-user"></i>
-        </div>
-        <div>
-          <p class="font-bold" style="font-size:1.1rem">${currentUser.name}</p>
-          <p class="text-sm text-muted">${roleLabel(currentUser.role)}</p>
-        </div>
+        <div style="width:64px;height:64px;border-radius:50%;background:var(--lime-bg);display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:var(--lime)"><i class="fas fa-user"></i></div>
+        <div><p class="font-bold" style="font-size:1.1rem">${currentUser.name}</p><p class="text-sm text-muted">${roleLabel(currentUser.role)}</p></div>
       </div>
       <div style="border-top:1px solid var(--border);padding-top:0.75rem" class="space-y-2 text-sm">
         <p><span class="text-muted">Email:</span> ${currentUser.email}</p>
@@ -931,11 +847,10 @@ function renderPerfil() {
         ${currentUser.membershipStatus ? `<p><span class="text-muted">Mensalidade:</span> <span class="text-lime">${currentUser.membershipStatus}</span></p>` : ''}
       </div>
     </div>
-    <button class="btn btn-danger btn-full mt-4" onclick="Auth.logout()">Terminar Sessão</button>
-  `;
+    <button class="btn btn-danger btn-full mt-4" onclick="Auth.logout()">Terminar Sessão</button>`;
 }
 
-// ===================== UTILS =====================
+/* ========== UTILS ========== */
 function toast(msg, isError = false) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -944,12 +859,15 @@ function toast(msg, isError = false) {
   window._toastTimer = setTimeout(() => { t.className = 'toast hide'; }, 2800);
 }
 
-// ===================== INIT =====================
+/* ========== INIT ========== */
 (function init() {
+  initSupabase();
+  Auth.updateBadges();
   const sid = localStorage.getItem('racyfit_session');
   if (sid) {
     currentUser = db.users.find(u => u.id === sid);
     if (currentUser) { enterApp(); return; }
   }
   document.getElementById('auth-screen').classList.remove('hide');
+  Auth.showMethods();
 })();
