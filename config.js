@@ -2,19 +2,19 @@
  * RacyFit – Configuração de Produção
  */
 const RACYFIT_CONFIG = {
-  SUPABASE_URL: 'https://uftuwxbprwfsmmuvlqgi.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable__3CVXf4pimHJVmYUvBxpDA_u5mhd0_D',
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: '',
   APP_NAME: 'RacyFit',
   APP_VERSION: '2.1.0',
   CURRENCY: 'AOA',
   DEFAULT_GOAL_CALORIES: 2200,
   DEFAULT_PROVINCE: 'Luanda',
   /* Palavra-passe mestra do SuperAdmin (alterar em produção) */
-  ADMIN_MASTER_PASSWORD: '1990Racy1%',
+  ADMIN_MASTER_PASSWORD: 'RacyFit@Admin2026',
 
   PAYMENT: {
-    iban: 'AO06 0055 0000 1275 4414 1019 4',
-    multicaixa: '*954253426# ou App Multicaixa Express',
+    iban: 'AO06 0000 0000 0000 0000 0000 0',
+    multicaixa: '*144# ou App Multicaixa Express',
     entity: 'RacyFit Lda',
     monthlyFee: 15000,
     currency: 'AOA'
@@ -23,7 +23,7 @@ const RACYFIT_CONFIG = {
   PROVINCES: [
     'Luanda', 'Benguela', 'Huíla', 'Huambo', 'Cabinda', 'Malanje',
     'Uíge', 'Cuanza Sul', 'Cuanza Norte', 'Lunda Norte', 'Lunda Sul',
-    'Moxico', 'Moxico Leste', 'Cuando', 'Cubango', 'Namibe', 'Cunene', 'Bengo', 'Zaire', 'Icolo e Bengo', 'Bié'
+    'Moxico', 'Cuando Cubango', 'Namibe', 'Cunene', 'Bengo', 'Zaire', 'Bié'
   ],
 
   TRAINING_LOCATIONS: [
