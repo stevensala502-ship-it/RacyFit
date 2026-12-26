@@ -1,7 +1,7 @@
 /**
  * RacyFit – Service Worker (PWA offline support)
  */
-const CACHE_NAME = 'racyfit-cache-v3';
+const CACHE_NAME = 'racyfit-cache-v4';
 const ASSETS = [
   './',
   './index.html',

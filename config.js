@@ -1,16 +1,20 @@
 /**
  * RacyFit – Configuração de Produção
+ * Nunca coloque palavras-passe neste ficheiro.
  */
 const RACYFIT_CONFIG = {
   SUPABASE_URL: '',
   SUPABASE_ANON_KEY: '',
+
   APP_NAME: 'RacyFit',
-  APP_VERSION: '2.1.0',
+  APP_VERSION: '2.2.0',
   CURRENCY: 'AOA',
   DEFAULT_GOAL_CALORIES: 2200,
   DEFAULT_PROVINCE: 'Luanda',
-  /* Palavra-passe mestra do SuperAdmin (alterar em produção) */
-  ADMIN_MASTER_PASSWORD: 'RacyFit@Admin2026',
+
+  /* E-mails oficiais (sem passwords) */
+  SUPERADMIN_EMAIL: 'stevensala502@gmail.com',
+  SUPPORT_EMAIL: 'mundomixa502@gmail.com',
 
   PAYMENT: {
     iban: 'AO06 0000 0000 0000 0000 0000 0',

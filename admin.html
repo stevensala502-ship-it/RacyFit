@@ -15,33 +15,29 @@
     <div class="auth-logo">
       <div id="admin-logo"></div>
       <h1>Racy<span>Fit</span> Admin</h1>
-      <p>Painel para SuperAdmin, Donos de Ginásio e Personal Trainers</p>
+      <p>Acesso Restrito • Gestão de Ginásios &amp; Parceiros</p>
     </div>
 
-    <!-- Login -->
     <div id="admin-login" class="auth-form-wrap" style="max-width:360px;width:100%">
       <div class="card" style="padding:1.25rem">
         <h2 style="text-align:center;margin-bottom:1rem">Entrar</h2>
         <div class="form-group">
           <label>Email</label>
-          <input id="adm-email" type="email" placeholder="seu@email.com" autocomplete="email" />
+          <input id="adm-email" type="email" placeholder="seu@email.com" autocomplete="username" value="" />
         </div>
         <div class="form-group">
           <label>Palavra-passe</label>
-          <input id="adm-pass" type="password" placeholder="••••••••" autocomplete="current-password" />
+          <input id="adm-pass" type="password" placeholder="••••••••" autocomplete="current-password" value="" />
         </div>
-        <button class="btn btn-lime btn-full" onclick="AdminAuth.login()">Entrar no painel</button>
+        <button class="btn btn-lime btn-full" id="adm-login-btn" onclick="AdminAuth.login()">Entrar no painel</button>
+        <p id="adm-lock-msg" class="text-center text-sm text-muted hide" style="margin-top:0.75rem"></p>
         <p class="text-center text-sm text-muted" style="margin-top:1rem">
           Novo ginásio ou PT?
           <a href="#" onclick="AdminAuth.showRegister(); return false;">Registar</a>
         </p>
-        <p class="text-center text-xs text-muted" style="margin-top:0.75rem">
-          SuperAdmin: use a palavra-passe mestra no e-mail <strong>admin@racyfit.ao</strong>
-        </p>
       </div>
     </div>
 
-    <!-- Registo Dono / PT -->
     <div id="admin-register" class="auth-form-wrap hide" style="max-width:360px;width:100%">
       <button class="btn-back" onclick="AdminAuth.showLogin()"><i class="fas fa-arrow-left"></i> Voltar</button>
       <div class="card" style="padding:1.25rem">
@@ -54,14 +50,12 @@
             Sou Personal Trainer<small>Acompanhar alunos</small>
           </button>
         </div>
-        <div class="form-group"><label>Nome</label><input id="adm-reg-name" type="text" placeholder="O seu nome" /></div>
-        <div class="form-group"><label>Email</label><input id="adm-reg-email" type="email" placeholder="seu@email.com" /></div>
-        <div class="form-group"><label>Palavra-passe</label><input id="adm-reg-pass" type="password" placeholder="Mín. 6 caracteres" /></div>
+        <div class="form-group"><label>Nome</label><input id="adm-reg-name" type="text" value="" placeholder="O seu nome" /></div>
+        <div class="form-group"><label>Email</label><input id="adm-reg-email" type="email" value="" placeholder="seu@email.com" /></div>
+        <div class="form-group"><label>Palavra-passe</label><input id="adm-reg-pass" type="password" value="" placeholder="Mín. 6 caracteres" /></div>
         <div id="adm-gym-fields">
-          <div class="form-group"><label>Nome do Ginásio</label><input id="adm-gym-name" type="text" placeholder="Ex: Power Gym Luanda" /></div>
-          <div class="form-group"><label>Província</label>
-            <select id="adm-gym-province"></select>
-          </div>
+          <div class="form-group"><label>Nome do Ginásio</label><input id="adm-gym-name" type="text" value="" placeholder="Ex: Power Gym Luanda" /></div>
+          <div class="form-group"><label>Província</label><select id="adm-gym-province"></select></div>
         </div>
         <button class="btn btn-lime btn-full" onclick="AdminAuth.register()">Criar conta</button>
       </div>
@@ -74,9 +68,13 @@
 
   <div id="toast" class="toast hide"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script>
     const DB_KEY = 'racyfit_db_v5';
+    const FAIL_KEY = 'racyfit_admin_fails';
+    const LOCK_KEY = 'racyfit_admin_lock';
+    const ALLOWED_ROLES = ['SuperAdmin', 'DonoGinasio', 'PersonalTrainer'];
     let admRole = 'DonoGinasio';
 
     function loadDB() {
@@ -95,6 +93,63 @@
       t.textContent = msg;
       t.className = 'toast show ' + (err ? 'error' : 'success');
       setTimeout(() => { t.className = 'toast hide'; }, 2800);
+    }
+
+    function isLocked() {
+      const until = parseInt(localStorage.getItem(LOCK_KEY) || '0', 10);
+      return Date.now() < until;
+    }
+    function lockRemaining() {
+      const until = parseInt(localStorage.getItem(LOCK_KEY) || '0', 10);
+      return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    }
+    function recordFail() {
+      let n = parseInt(localStorage.getItem(FAIL_KEY) || '0', 10) + 1;
+      localStorage.setItem(FAIL_KEY, String(n));
+      if (n >= 3) {
+        localStorage.setItem(LOCK_KEY, String(Date.now() + 30000));
+        localStorage.setItem(FAIL_KEY, '0');
+        applyLockUI();
+      }
+    }
+    function clearFails() {
+      localStorage.setItem(FAIL_KEY, '0');
+      localStorage.removeItem(LOCK_KEY);
+    }
+    function applyLockUI() {
+      const btn = document.getElementById('adm-login-btn');
+      const msg = document.getElementById('adm-lock-msg');
+      if (!isLocked()) {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        msg.classList.add('hide');
+        return;
+      }
+      btn.disabled = true;
+      btn.style.opacity = '0.5';
+      msg.classList.remove('hide');
+      const tick = () => {
+        const sec = lockRemaining();
+        if (sec <= 0) { applyLockUI(); return; }
+        msg.textContent = 'Muitas tentativas. Aguarde ' + sec + 's.';
+        setTimeout(tick, 1000);
+      };
+      tick();
+    }
+
+    function denyStudent(user) {
+      localStorage.removeItem('racyfit_session');
+      toast('Acesso não autorizado', true);
+    }
+
+    function acceptUser(user) {
+      if (!ALLOWED_ROLES.includes(user.role)) {
+        denyStudent(user);
+        return;
+      }
+      clearFails();
+      localStorage.setItem('racyfit_session', user.id);
+      window.location.href = 'index.html';
     }
 
     const AdminAuth = {
@@ -118,37 +173,68 @@
         admRole = btn.dataset.role;
         document.getElementById('adm-gym-fields').classList.toggle('hide', admRole !== 'DonoGinasio');
       },
-      login() {
+
+      async login() {
+        if (isLocked()) { applyLockUI(); return; }
         const email = document.getElementById('adm-email').value.trim().toLowerCase();
         const pass = document.getElementById('adm-pass').value;
         if (!email || !pass) { toast('Preencha email e palavra-passe', true); return; }
 
-        // SuperAdmin via master password
-        if (email === 'admin@racyfit.ao' && pass === RACYFIT_CONFIG.ADMIN_MASTER_PASSWORD) {
-          const db = loadDB();
-          let admin = db.users.find(u => u.role === 'SuperAdmin');
-          if (!admin) {
-            admin = {
-              id: 'admin1', name: 'Administrador', email: 'admin@racyfit.ao',
-              password: pass, role: 'SuperAdmin', phone: '', province: 'Luanda',
-              goal: 'Gestão', weight: '', height: '', photo: null, gymId: null
-            };
-            db.users.push(admin); saveDB(db);
+        // Prefer Supabase Auth when configured
+        if (USE_SUPABASE && typeof supabase !== 'undefined') {
+          try {
+            const client = supabase.createClient(RACYFIT_CONFIG.SUPABASE_URL, RACYFIT_CONFIG.SUPABASE_ANON_KEY);
+            const { data, error } = await client.auth.signInWithPassword({ email, password: pass });
+            if (error || !data.user) {
+              recordFail();
+              toast('Acesso não autorizado', true);
+              applyLockUI();
+              return;
+            }
+            // Load profile role from public.users or local mirror
+            const db = loadDB();
+            let profile = db.users.find(u => u.email.toLowerCase() === email);
+            if (!profile) {
+              // try supabase table
+              const { data: rows } = await client.from('users').select('*').eq('email', email).limit(1);
+              if (rows && rows[0]) {
+                profile = rows[0];
+                if (!db.users.find(u => u.id === profile.id)) {
+                  db.users.push(profile);
+                  saveDB(db);
+                }
+              }
+            }
+            if (!profile || !ALLOWED_ROLES.includes(profile.role)) {
+              await client.auth.signOut();
+              localStorage.removeItem('racyfit_session');
+              toast('Acesso não autorizado', true);
+              return;
+            }
+            acceptUser(profile);
+            return;
+          } catch (e) {
+            console.warn(e);
+            // fall through to local
           }
-          localStorage.setItem('racyfit_session', admin.id);
-          window.location.href = 'index.html';
-          return;
         }
 
+        // Offline / localStorage validation (no hardcoded passwords)
         const db = loadDB();
         const user = db.users.find(u => u.email.toLowerCase() === email && u.password === pass);
-        if (!user) { toast('Email ou palavra-passe incorrectos', true); return; }
-        if (!['SuperAdmin', 'DonoGinasio', 'PersonalTrainer'].includes(user.role)) {
-          toast('Esta conta é de Aluno. Use a app principal.', true); return;
+        if (!user) {
+          recordFail();
+          toast('Acesso não autorizado', true);
+          applyLockUI();
+          return;
         }
-        localStorage.setItem('racyfit_session', user.id);
-        window.location.href = 'index.html';
+        if (!ALLOWED_ROLES.includes(user.role)) {
+          denyStudent(user);
+          return;
+        }
+        acceptUser(user);
       },
+
       register() {
         const name = document.getElementById('adm-reg-name').value.trim();
         const email = document.getElementById('adm-reg-email').value.trim().toLowerCase();
@@ -175,18 +261,36 @@
           phone: '', province: 'Luanda', goal: 'Gestão', weight: '', height: '',
           photo: null, gymId, membershipStatus: null, lastPayment: null
         };
+        // Official SuperAdmin email maps to SuperAdmin role if used at register
+        if (email === (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase()) {
+          newUser.role = 'SuperAdmin';
+        }
         if (gymId) {
           const g = db.gyms.find(x => x.id === gymId);
           if (g) g.ownerId = newUser.id;
         }
         db.users.push(newUser); saveDB(db);
         localStorage.setItem('racyfit_session', newUser.id);
-        toast(admRole === 'DonoGinasio' ? 'Ginásio criado! Aguarda aprovação.' : 'Conta PT criada!');
-        setTimeout(() => { window.location.href = 'index.html'; }, 800);
+        toast('Conta criada.');
+        setTimeout(() => { window.location.href = 'index.html'; }, 600);
       }
     };
 
+    initSupabase();
     document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);
+    applyLockUI();
+
+    // If already logged in as Aluno, kick out
+    (function guard() {
+      const sid = localStorage.getItem('racyfit_session');
+      if (!sid) return;
+      const db = loadDB();
+      const u = db.users.find(x => x.id === sid);
+      if (u && !ALLOWED_ROLES.includes(u.role)) {
+        localStorage.removeItem('racyfit_session');
+        toast('Acesso não autorizado', true);
+      }
+    })();
   </script>
 </body>
 </html>

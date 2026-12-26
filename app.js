@@ -114,7 +114,7 @@ const LEGAL = {
       <h3>6. Os seus direitos</h3>
       <p>Pode solicitar acesso, correcção ou eliminação dos seus dados através do e-mail de suporte da RacyFit. Pode eliminar a conta a qualquer momento.</p>
       <h3>7. Contacto</h3>
-      <p>Para questões de privacidade: privacidade@racyfit.ao</p>`
+      <p>Para questões de privacidade: mundomixa502@gmail.com</p>`
   },
   terms: {
     title: 'Termos de Uso',
@@ -229,11 +229,13 @@ const Auth = {
       });
     }
 
+    let finalRole = regRole;
+    if (email === (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase()) finalRole = 'SuperAdmin';
     const newUser = {
-      id: 'u' + Date.now(), name, email, password, role: regRole,
+      id: 'u' + Date.now(), name, email, password, role: finalRole,
       phone: '', province: RACYFIT_CONFIG.DEFAULT_PROVINCE,
       goal: 'Condicionamento físico', weight: '', height: '', photo: null,
-      gymId, membershipStatus: regRole === 'Aluno' ? 'Pendente' : null, lastPayment: null
+      gymId, membershipStatus: finalRole === 'Aluno' ? 'Pendente' : null, lastPayment: null
     };
     if (gymId) {
       const g = db.gyms.find(x => x.id === gymId);
@@ -247,21 +249,8 @@ const Auth = {
     enterApp();
   },
   adminLogin() {
-    const pass = document.getElementById('admin-pass').value;
-    if (pass !== RACYFIT_CONFIG.ADMIN_MASTER_PASSWORD) { toast('Palavra-passe incorrecta', true); return; }
-    let admin = db.users.find(u => u.role === 'SuperAdmin');
-    if (!admin) {
-      admin = {
-        id: 'admin1', name: 'Administrador', email: 'admin@racyfit.ao', password: pass,
-        role: 'SuperAdmin', phone: '', province: 'Luanda', goal: 'Gestão',
-        weight: '', height: '', photo: null, gymId: null, membershipStatus: null, lastPayment: null
-      };
-      db.users.push(admin); saveDB();
-    }
-    currentUser = admin;
-    localStorage.setItem('racyfit_session', admin.id);
     closeAdminGate();
-    enterApp();
+    window.location.href = 'admin.html';
   },
   logout() {
     currentUser = null;
@@ -283,9 +272,7 @@ function onLogoTap() {
   logoTapTimer = setTimeout(() => { logoTaps = 0; }, 2000);
   if (logoTaps >= 5) {
     logoTaps = 0;
-    document.getElementById('admin-gate').classList.remove('hide');
-    document.getElementById('admin-pass').value = '';
-    document.getElementById('admin-pass').focus();
+    window.location.href = 'admin.html';
   }
 }
 
@@ -983,10 +970,6 @@ function toast(msg, isError = false) {
     al.addEventListener('click', onLogoTap);
   }
   Auth.updateBadges();
-  if (localStorage.getItem('racyfit_admin_pending') === '1') {
-    localStorage.removeItem('racyfit_admin_pending');
-    document.getElementById('admin-gate').classList.remove('hide');
-  }
   const sid = localStorage.getItem('racyfit_session');
   if (sid) {
     currentUser = db.users.find(u => u.id === sid);
