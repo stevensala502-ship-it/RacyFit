@@ -1,6 +1,4 @@
-/* ============================================================
-   RacyFit – Styles (Dark mode first, mobile-first)
-   ============================================================ */
+/* RacyFit v2 – Production styles */
 :root {
   --bg: #0A0A0A;
   --bg-card: #121212;
@@ -14,6 +12,7 @@
   --lime-light: #4ADE80;
   --lime-dark: #22C55E;
   --lime-bg: rgba(50, 215, 75, 0.15);
+  --pulse-red: #FF2A3C;
   --coral: #E11D48;
   --red: #EF4444;
   --yellow: #EAB308;
@@ -24,44 +23,32 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --nav-height: 64px;
 }
-
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  min-height: 100dvh;
-  line-height: 1.5;
+  background: var(--bg); color: var(--text); min-height: 100dvh; line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 a { color: var(--lime); text-decoration: none; }
 button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
 img { max-width: 100%; display: block; }
 input, select, textarea {
-  font-family: inherit; font-size: 1rem;
-  background: var(--bg-input); border: 1px solid var(--border);
-  color: var(--text); border-radius: var(--radius-sm);
+  font-family: inherit; font-size: 1rem; background: var(--bg-input);
+  border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm);
   padding: 0.75rem 1rem; width: 100%; transition: border-color 0.2s;
 }
 input:focus, select:focus, textarea:focus {
-  outline: none; border-color: var(--lime);
-  box-shadow: 0 0 0 3px rgba(50, 215, 75, 0.2);
+  outline: none; border-color: var(--lime); box-shadow: 0 0 0 3px rgba(50, 215, 75, 0.2);
 }
 label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
-
 .hide { display: none !important; }
-.container { width: 100%; max-width: 480px; margin: 0 auto; padding: 0 1rem; }
 
-.card {
-  background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 1rem;
-}
-
+.card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  padding: 0.75rem 1.25rem; border-radius: var(--radius-sm);
-  font-weight: 600; font-size: 0.95rem; transition: transform 0.1s, opacity 0.2s;
+  padding: 0.75rem 1.25rem; border-radius: var(--radius-sm); font-weight: 600; font-size: 0.95rem;
+  transition: transform 0.1s, opacity 0.2s;
 }
 .btn:active { transform: scale(0.97); }
 .btn-lime { background: var(--lime); color: #0A0A0A; font-weight: 700; }
@@ -69,6 +56,7 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
 .btn-danger { background: rgba(239,68,68,0.2); color: var(--red); }
 .btn-full { width: 100%; }
 .btn-sm { padding: 0.4rem 0.75rem; font-size: 0.8rem; }
+.btn-lg { padding: 1rem 1.5rem; font-size: 1.05rem; border-radius: 14px; }
 .btn-back {
   display: inline-flex; align-items: center; gap: 0.35rem;
   color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1rem;
@@ -81,25 +69,22 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
   border-radius: 9999px; transition: width 0.4s ease;
 }
 
-/* ---------- Header ---------- */
+/* Header */
 .app-header {
   position: sticky; top: 0; z-index: 40;
   background: rgba(10,10,10,0.95); backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
-  padding: 0.75rem 1rem; display: flex; align-items: center; justify-content: space-between;
+  padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between;
 }
 .logo { display: flex; align-items: center; gap: 0.5rem; font-weight: 900; font-size: 1.15rem; }
-.logo-icon {
-  width: 32px; height: 32px; border-radius: 8px; background: var(--lime);
-  display: flex; align-items: center; justify-content: center; color: #0A0A0A; font-size: 0.9rem;
-}
+.logo svg { display: block; border-radius: 10px; }
 .logo span { color: var(--lime); }
 .badge-role {
   font-size: 0.7rem; background: var(--lime-bg); color: var(--lime);
   padding: 0.2rem 0.6rem; border-radius: 9999px; font-weight: 600;
 }
 
-/* ---------- Bottom Nav ---------- */
+/* Bottom nav */
 .bottom-nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
   background: var(--bg); border-top: 1px solid var(--border);
@@ -113,39 +98,30 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
 }
 .nav-item i { font-size: 1.2rem; }
 .nav-item.active, .nav-item:hover { color: var(--lime); }
-
 .main-content {
   padding: 1rem; padding-bottom: calc(var(--nav-height) + var(--safe-bottom) + 1.5rem);
   max-width: 480px; margin: 0 auto; width: 100%;
 }
 
-/* ========== AUTH / LOGIN NATIVO ========== */
+/* Auth */
 .auth-screen {
   min-height: 100dvh; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; padding: 1.5rem;
-  background: #0A0A0A;
+  align-items: center; justify-content: center; padding: 1.5rem; background: #0A0A0A;
 }
 .auth-logo { text-align: center; margin-bottom: 2.5rem; }
-.auth-logo .logo-icon {
-  width: 72px; height: 72px; border-radius: 1.25rem; font-size: 1.75rem; margin: 0 auto 1rem;
-}
+.auth-logo .logo-svg { margin: 0 auto 1rem; }
 .auth-logo h1 { font-size: 1.75rem; font-weight: 900; }
 .auth-logo h1 span { color: var(--lime); }
 .auth-logo p { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem; }
-
 .auth-methods { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 0.85rem; }
 .auth-btn {
   position: relative; display: flex; align-items: center; justify-content: center; gap: 0.75rem;
   width: 100%; padding: 1rem 1.25rem; border-radius: 14px; font-size: 1rem; font-weight: 600;
-  transition: transform 0.12s, opacity 0.2s;
+  transition: transform 0.12s;
 }
 .auth-btn:active { transform: scale(0.98); }
-.auth-btn-apple, .auth-btn-google {
-  background: var(--white); color: #0A0A0A;
-}
-.auth-btn-email {
-  background: var(--lime); color: #0A0A0A; font-weight: 700;
-}
+.auth-btn-apple, .auth-btn-google { background: var(--white); color: #0A0A0A; }
+.auth-btn-email { background: var(--lime); color: #0A0A0A; font-weight: 700; }
 .auth-btn i { font-size: 1.15rem; }
 .auth-badge {
   position: absolute; top: -8px; right: 12px;
@@ -153,7 +129,6 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
   padding: 0.15rem 0.5rem; border-radius: 9999px; white-space: nowrap;
   box-shadow: 0 2px 8px rgba(50,215,75,0.4);
 }
-
 .auth-form-wrap { width: 100%; max-width: 360px; }
 .auth-form-wrap h2 { text-align: center; margin-bottom: 1.25rem; font-size: 1.25rem; }
 .form-group { margin-bottom: 0.85rem; }
@@ -161,17 +136,15 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
   margin-top: 2rem; text-align: center; font-size: 0.75rem; color: var(--text-muted);
 }
 .auth-footer a { color: var(--text-muted); text-decoration: underline; }
-.auth-footer a:hover { color: var(--lime); }
 
-.demo-accounts { border-top: 1px solid var(--border); margin-top: 1.25rem; padding-top: 1rem; }
-.demo-accounts p { font-size: 0.7rem; color: var(--text-muted); text-align: center; margin-bottom: 0.5rem; }
-.demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-.demo-btn {
-  background: var(--bg-hover); padding: 0.5rem; border-radius: 0.5rem;
-  font-size: 0.75rem; text-align: center;
+/* Empty states */
+.empty-state {
+  text-align: center; padding: 2.5rem 1.5rem; color: var(--text-muted);
 }
+.empty-state i { font-size: 2.5rem; margin-bottom: 0.75rem; opacity: 0.4; color: var(--lime); }
+.empty-state p { font-size: 0.95rem; }
 
-/* ========== PASSO 1: Local de Treino ========== */
+/* Location cards */
 .step-title {
   text-align: center; font-size: 1.1rem; font-weight: 800;
   letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1.5rem;
@@ -180,65 +153,43 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
 .location-card {
   position: relative; height: 140px; border-radius: var(--radius-lg); overflow: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  cursor: pointer; border: 2px solid transparent; transition: border-color 0.2s, transform 0.15s;
-  background-size: cover; background-position: center;
+  cursor: pointer; border: 2px solid transparent; transition: transform 0.15s;
 }
 .location-card:active { transform: scale(0.98); }
 .location-card::before {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(180deg, rgba(10,10,10,0.55) 0%, rgba(10,10,10,0.8) 100%);
 }
-.location-card .loc-content {
-  position: relative; z-index: 1; text-align: center; color: #fff;
-}
-.location-card .loc-line {
-  width: 28px; height: 2px; background: var(--lime); margin: 0 auto 0.5rem;
-}
+.location-card .loc-content { position: relative; z-index: 1; text-align: center; color: #fff; }
+.location-card .loc-line { width: 28px; height: 2px; background: var(--lime); margin: 0 auto 0.5rem; }
 .location-card .loc-name { font-size: 1.25rem; font-weight: 800; }
 .location-card .loc-sub { font-size: 0.8rem; color: rgba(255,255,255,0.7); margin-top: 0.2rem; }
-.location-card.loc-casa { background-image: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); }
-.location-card.loc-ginasio { background-image: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 50%, #1a1a1a 100%); }
-.location-card.loc-arlivre { background-image: linear-gradient(135deg, #0d2818 0%, #1a3a2a 50%, #0a1f14 100%); }
+.location-card.loc-casa { background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460); }
+.location-card.loc-ginasio { background: linear-gradient(135deg, #1a1a1a, #2d2d2d, #1a1a1a); }
+.location-card.loc-arlivre { background: linear-gradient(135deg, #0d2818, #1a3a2a, #0a1f14); }
 
-/* ========== PASSO 2: Grupos Musculares ========== */
-.muscle-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem;
-}
+/* Muscle grid */
+.muscle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; }
 .muscle-card {
-  background: var(--bg-soft); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 1.25rem 1rem;
-  min-height: 110px; display: flex; flex-direction: column;
-  justify-content: space-between; cursor: pointer;
-  transition: border-color 0.2s, transform 0.12s;
+  background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 1.25rem 1rem; min-height: 110px; display: flex; flex-direction: column;
+  justify-content: space-between; cursor: pointer; transition: border-color 0.2s, transform 0.12s;
 }
 .muscle-card:active { transform: scale(0.97); border-color: var(--lime); }
-.muscle-card .muscle-name {
-  font-size: 0.95rem; font-weight: 700; color: var(--text);
-}
-.muscle-card .muscle-icon {
-  font-size: 1.5rem; color: var(--lime); align-self: flex-end; opacity: 0.85;
-}
+.muscle-card .muscle-name { font-size: 0.95rem; font-weight: 700; }
+.muscle-card .muscle-icon { font-size: 1.5rem; color: var(--lime); align-self: flex-end; opacity: 0.85; }
 
-/* ========== PASSO 3: Plano 4 Semanas ========== */
+/* Week plan */
 .plan-header { margin-bottom: 1.25rem; }
-.plan-header .plan-title {
-  font-size: 1.35rem; font-weight: 900; color: var(--lime);
-}
-.plan-header .plan-title.coral { color: var(--coral); }
+.plan-header .plan-title { font-size: 1.35rem; font-weight: 900; color: var(--lime); }
 .plan-header .plan-sub { font-size: 0.9rem; color: var(--text-muted); margin-top: 0.25rem; }
-.plan-header .plan-meta {
-  font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;
-}
+.plan-header .plan-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem; }
 .plan-meta span { color: var(--lime); font-weight: 600; }
-
 .week-card {
   background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--radius); margin-bottom: 0.85rem; overflow: hidden;
-  display: flex;
+  border-radius: var(--radius); margin-bottom: 0.85rem; overflow: hidden; display: flex;
 }
-.week-bar {
-  width: 5px; flex-shrink: 0;
-}
+.week-bar { width: 5px; flex-shrink: 0; }
 .week-bar.w1 { background: var(--lime); }
 .week-bar.w2 { background: #3B82F6; }
 .week-bar.w3 { background: #A855F7; }
@@ -246,14 +197,13 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
 .week-body { flex: 1; padding: 0.85rem 1rem; }
 .week-title { font-weight: 800; font-size: 0.95rem; margin-bottom: 0.6rem; }
 .day-row {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.55rem 0.5rem; border-radius: 0.5rem;
-  cursor: pointer; transition: background 0.15s;
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.5rem;
+  border-radius: 0.5rem; cursor: pointer; transition: background 0.15s;
 }
 .day-row:hover, .day-row:active { background: var(--bg-hover); }
 .day-num {
-  width: 28px; height: 28px; border-radius: 50%;
-  background: var(--bg-hover); display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%; background: var(--bg-hover);
+  display: flex; align-items: center; justify-content: center;
   font-size: 0.8rem; font-weight: 700; flex-shrink: 0;
 }
 .day-row.done .day-num { background: var(--lime); color: #0A0A0A; }
@@ -262,29 +212,72 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
 .day-info .day-ex { font-size: 0.75rem; color: var(--text-muted); }
 .day-check { color: var(--lime); font-size: 1rem; }
 
-/* Day detail exercises */
-.exercise-item {
-  display: flex; align-items: center; gap: 0.75rem;
-  font-size: 0.875rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border);
+/* Guided exercise view */
+.exercise-focus {
+  text-align: center; padding: 1.5rem 1rem;
 }
-.exercise-item:last-child { border-bottom: none; }
-.exercise-item.done { opacity: 0.55; }
-.exercise-item.done span { text-decoration: line-through; }
-.exercise-item input[type="checkbox"] {
-  width: 1.25rem; height: 1.25rem; accent-color: var(--lime); flex-shrink: 0;
+.exercise-focus .ex-progress {
+  font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.25rem;
+}
+.exercise-focus .ex-name {
+  font-size: 1.5rem; font-weight: 900; margin-bottom: 0.5rem;
+}
+.exercise-focus .ex-detail {
+  font-size: 1.1rem; color: var(--lime); font-weight: 700; margin-bottom: 0.25rem;
+}
+.exercise-focus .ex-rest-hint {
+  font-size: 0.85rem; color: var(--text-muted); margin-bottom: 2rem;
 }
 
-/* ---------- Stats / misc ---------- */
+/* Rest timer overlay */
+.rest-overlay {
+  position: fixed; inset: 0; z-index: 80;
+  background: rgba(10,10,10,0.92); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 2rem;
+}
+.rest-overlay .rest-label { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 0.5rem; }
+.rest-overlay .rest-time {
+  font-size: 4rem; font-weight: 900; color: var(--lime);
+  font-variant-numeric: tabular-nums; margin-bottom: 1.5rem;
+}
+.rest-overlay .rest-ring {
+  width: 160px; height: 160px; border-radius: 50%;
+  border: 6px solid var(--bg-hover); border-top-color: var(--lime);
+  animation: spin 1s linear infinite; margin-bottom: 2rem;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Share card */
+.share-card {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 1.5rem; text-align: center; margin: 1rem 0;
+}
+.share-card .share-logo { margin: 0 auto 0.75rem; }
+.share-card .share-title { font-size: 1.1rem; font-weight: 800; margin-bottom: 0.5rem; }
+.share-card .share-stats {
+  display: flex; justify-content: center; gap: 1.5rem; margin: 1rem 0;
+}
+.share-card .share-stat .val { font-size: 1.25rem; font-weight: 900; color: var(--lime); }
+.share-card .share-stat .lbl { font-size: 0.7rem; color: var(--text-muted); }
+
+/* Payment */
+.payment-box {
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1rem; margin: 0.75rem 0;
+}
+.payment-box .pay-row {
+  display: flex; justify-content: space-between; padding: 0.4rem 0;
+  font-size: 0.875rem; border-bottom: 1px solid var(--border);
+}
+.payment-box .pay-row:last-child { border-bottom: none; }
+.payment-box .pay-label { color: var(--text-muted); }
+.payment-box .pay-val { font-weight: 600; word-break: break-all; text-align: right; max-width: 60%; }
+
+/* Stats */
 .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem; }
 .stat-card { padding: 1rem; }
 .stat-card .label { font-size: 0.7rem; color: var(--text-muted); }
 .stat-card .value { font-size: 1.5rem; font-weight: 900; color: var(--lime); }
-.actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-.action-btn {
-  background: var(--bg-hover); padding: 0.85rem; border-radius: var(--radius-sm);
-  font-size: 0.85rem; font-weight: 500; text-align: center;
-}
-.action-btn i { color: var(--lime); margin-right: 0.25rem; }
 
 .ranking-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; }
 .rank-badge {
@@ -335,8 +328,8 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
 .space-y-3 > * + * { margin-top: 0.75rem; }
 .w-full { width: 100%; }
 .text-center { text-align: center; }
-.pulse { animation: pulse 1.5s infinite; }
-@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.45} }
+.pulse { animation: pulseAnim 1.5s infinite; }
+@keyframes pulseAnim { 0%,100%{opacity:1} 50%{opacity:0.45} }
 
 .status-pago { background: var(--lime-bg); color: var(--lime); }
 .status-pendente { background: rgba(234,179,8,0.15); color: var(--yellow); }
@@ -353,4 +346,7 @@ label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bot
   z-index: 45; box-shadow: 0 8px 30px rgba(0,0,0,0.5);
 }
 .install-banner p { flex: 1; font-size: 0.85rem; }
-.install-banner .btn { flex-shrink: 0; }
+.proof-thumb {
+  width: 48px; height: 48px; border-radius: 8px; object-fit: cover;
+  background: var(--bg-hover); border: 1px solid var(--border);
+}

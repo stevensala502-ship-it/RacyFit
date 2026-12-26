@@ -12,17 +12,16 @@
 <body>
   <div class="auth-screen">
     <div class="auth-logo">
-      <div class="logo-icon"><i class="fas fa-bolt"></i></div>
+      <div id="admin-logo"></div>
       <h1>Racy<span>Fit</span> Admin</h1>
-      <p>Painel de gestão • SuperAdmin & Donos de Ginásio</p>
+      <p>Painel de gestão</p>
     </div>
     <div class="card" style="max-width:360px;width:100%;text-align:center;padding:1.5rem">
-      <p class="text-muted mb-4">O painel de administração está integrado na aplicação principal.</p>
+      <p class="text-muted mb-4">O painel está integrado na aplicação principal.</p>
       <a href="index.html" class="btn btn-lime btn-full">Ir para a App</a>
-      <p class="text-xs text-muted mt-4">
-        Entre com <strong>superadmin@racyfit.ao</strong> ou <strong>dono@ginasio.ao</strong><br>(password: 123456)
-      </p>
     </div>
   </div>
+  <script src="config.js"></script>
+  <script>document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);</script>
 </body>
 </html>

@@ -1,78 +1,73 @@
 /**
- * RacyFit – App Logic (Vanilla JS)
- * Offline: localStorage | Online: Supabase (quando configurado)
+ * RacyFit v2.0 – Production
+ * Offline localStorage + Supabase híbrido
  */
-
-const DB_KEY = 'racyfit_db_v3';
+const DB_KEY = 'racyfit_db_v4';
 const LAST_AUTH_KEY = 'racyfit_last_auth';
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 
-const defaultDB = {
-  users: [
-    { id: 'u1', name: 'Admin RacyFit', email: 'superadmin@racyfit.ao', password: '123456', role: 'SuperAdmin', phone: '+244 900 000 001', province: 'Luanda', goal: 'Gestão', gymId: null },
-    { id: 'u2', name: 'Carlos Mendes', email: 'dono@ginasio.ao', password: '123456', role: 'DonoGinasio', phone: '+244 923 456 789', province: 'Luanda', goal: 'Crescimento do negócio', gymId: 'g1' },
-    { id: 'u3', name: 'Ana Ferreira', email: 'pt@racyfit.ao', password: '123456', role: 'PersonalTrainer', phone: '+244 912 345 678', province: 'Luanda', goal: 'Treinar alunos', gymId: 'g1' },
-    { id: 'u4', name: 'João Silva', email: 'aluno@racyfit.ao', password: '123456', role: 'Aluno', phone: '+244 934 567 890', province: 'Luanda', goal: 'Ganhar massa muscular', gymId: 'g1', membershipStatus: 'Pago', lastPayment: '2026-12-01' },
-    { id: 'u5', name: 'Maria Costa', email: 'maria@email.ao', password: '123456', role: 'Aluno', phone: '+244 945 678 901', province: 'Benguela', goal: 'Perder peso', gymId: 'g1', membershipStatus: 'Pendente', lastPayment: null },
-    { id: 'u6', name: 'Pedro Santos', email: 'pedro@email.ao', password: '123456', role: 'Aluno', phone: '+244 956 789 012', province: 'Huíla', goal: 'Condicionamento físico', gymId: null, membershipStatus: null, lastPayment: null }
-  ],
-  gyms: [
-    { id: 'g1', name: 'PowerHouse Gym Luanda', location: 'Talatona, Luanda', nif: '5001234567', plan: 'Premium', ownerId: 'u2', monthlyFee: 15000 }
-  ],
+const emptyDB = () => ({
+  users: [],
+  gyms: [],
   workouts: [],
-  meals: [
-    { id: 'm1', userId: 'u4', date: todayStr(), type: 'Almoço', description: 'Funge com calulu de peixe', calories: 620, protein: 28, carbs: 75, fat: 18 },
-    { id: 'm2', userId: 'u4', date: todayStr(), type: 'Pequeno-almoço', description: 'Pão com ovo e café', calories: 320, protein: 12, carbs: 40, fat: 10 }
-  ],
-  activities: [
-    { id: 'a1', userId: 'u4', type: 'Corrida', distance: 5.2, duration: 28, calories: 410, path: [], date: '2026-12-22', pace: '5:23' },
-    { id: 'a2', userId: 'u5', type: 'Caminhada', distance: 3.1, duration: 35, calories: 180, path: [], date: '2026-12-21', pace: '11:17' },
-    { id: 'a3', userId: 'u6', type: 'Corrida', distance: 8.0, duration: 42, calories: 620, path: [], date: '2026-12-22', pace: '5:15' }
-  ]
-};
+  meals: [],
+  activities: [],
+  payments: []   // { id, userId, amount, status, proofDataUrl, createdAt, confirmedAt, confirmedBy }
+});
 
 function loadDB() {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (!raw) { localStorage.setItem(DB_KEY, JSON.stringify(defaultDB)); return JSON.parse(JSON.stringify(defaultDB)); }
-    return JSON.parse(raw);
-  } catch (e) { return JSON.parse(JSON.stringify(defaultDB)); }
+    if (!raw) {
+      const db = emptyDB();
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      return db;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed.payments) parsed.payments = [];
+    return parsed;
+  } catch (e) {
+    return emptyDB();
+  }
 }
 function saveDB() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
 
 let db = loadDB();
 let currentUser = null;
 let alunoStep = { location: null, muscle: null, weekPlan: null };
+let guided = { week: 0, day: 0, idx: 0 }; // current exercise index in guided mode
+let restTimer = null;
+let restSeconds = 0;
 
-/* ========== EXERCISE TEMPLATES (por local + grupo) ========== */
+/* Exercise templates */
 const EX_TEMPLATES = {
   casa: {
-    peito: [['Flexões',3,'12','45s'],['Flexões diamante',3,'10','45s'],['Flexões inclinadas',3,'12','40s'],['Prancha a braço',3,'30s','30s']],
-    costas: [['Superman',3,'15','30s'],['Remada com toalha',3,'12','45s'],['Elevação pélvica',3,'15','30s'],['Prancha',3,'40s','30s']],
-    ombros: [['Elevação lateral com garrafas',3,'15','30s'],['Desenvolvimento com garrafas',3,'12','40s'],['Circulos de braço',3,'20','20s']],
-    biceps: [['Rosca com garrafas',3,'12','40s'],['Rosca martelo',3,'12','40s'],['Isometria de bíceps',3,'20s','30s']],
-    triceps: [['Mergulho no sofá',3,'12','45s'],['Extensão com garrafa',3,'15','30s'],['Flexão diamante',3,'10','45s']],
-    abdominais: [['Crunch',3,'20','30s'],['Prancha',3,'40s','30s'],['Mountain climbers',3,'30s','30s'],['Leg raises',3,'15','30s']],
-    inferiores: [['Agachamento',4,'15','45s'],['Lunges',3,'10/p','45s'],['Elevação de gémeos',3,'20','30s'],['Ponte de glúteos',3,'15','30s']]
+    peito: [['Flexões',3,'12','45'],['Flexões diamante',3,'10','45'],['Flexões inclinadas',3,'12','40'],['Prancha a braço',3,'30s','30']],
+    costas: [['Superman',3,'15','30'],['Remada com toalha',3,'12','45'],['Elevação pélvica',3,'15','30'],['Prancha',3,'40s','30']],
+    ombros: [['Elevação lateral com garrafas',3,'15','30'],['Desenvolvimento com garrafas',3,'12','40'],['Círculos de braço',3,'20','20']],
+    biceps: [['Rosca com garrafas',3,'12','40'],['Rosca martelo',3,'12','40'],['Isometria de bíceps',3,'20s','30']],
+    triceps: [['Mergulho no sofá',3,'12','45'],['Extensão com garrafa',3,'15','30'],['Flexão diamante',3,'10','45']],
+    abdominais: [['Crunch',3,'20','30'],['Prancha',3,'40s','30'],['Mountain climbers',3,'30s','30'],['Leg raises',3,'15','30']],
+    inferiores: [['Agachamento',4,'15','45'],['Lunges',3,'10/p','45'],['Elevação de gémeos',3,'20','30'],['Ponte de glúteos',3,'15','30']]
   },
   ginasio: {
-    peito: [['Supino reto',4,'8-10','90s'],['Supino inclinado',3,'10','75s'],['Crucifixo',3,'12','60s'],['Peck deck',3,'12','60s']],
-    costas: [['Puxada frontal',4,'8-10','90s'],['Remada curvada',4,'8-10','90s'],['Remada unilateral',3,'12','60s'],['Pulldown',3,'12','60s']],
-    ombros: [['Desenvolvimento militar',4,'8-10','75s'],['Elevação lateral',3,'15','45s'],['Elevação frontal',3,'12','45s'],['Face pull',3,'15','40s']],
-    biceps: [['Rosca directa',3,'12','60s'],['Rosca martelo',3,'12','60s'],['Rosca scott',3,'10','60s']],
-    triceps: [['Tríceps pulley',3,'12','60s'],['Tríceps testa',3,'12','60s'],['Mergulho paralelas',3,'10','75s']],
-    abdominais: [['Crunch na máquina',3,'15','30s'],['Prancha',3,'45s','30s'],['Ab wheel',3,'10','45s'],['Leg raises',3,'15','30s']],
-    inferiores: [['Agachamento com barra',4,'8-10','90s'],['Leg press',4,'10','90s'],['Stiff',3,'10','75s'],['Cadeira extensora',3,'12','60s'],['Mesa flexora',3,'12','60s']]
+    peito: [['Supino reto',4,'8-10','90'],['Supino inclinado',3,'10','75'],['Crucifixo',3,'12','60'],['Peck deck',3,'12','60']],
+    costas: [['Puxada frontal',4,'8-10','90'],['Remada curvada',4,'8-10','90'],['Remada unilateral',3,'12','60'],['Pulldown',3,'12','60']],
+    ombros: [['Desenvolvimento militar',4,'8-10','75'],['Elevação lateral',3,'15','45'],['Elevação frontal',3,'12','45'],['Face pull',3,'15','40']],
+    biceps: [['Rosca directa',3,'12','60'],['Rosca martelo',3,'12','60'],['Rosca scott',3,'10','60']],
+    triceps: [['Tríceps pulley',3,'12','60'],['Tríceps testa',3,'12','60'],['Mergulho paralelas',3,'10','75']],
+    abdominais: [['Crunch na máquina',3,'15','30'],['Prancha',3,'45s','30'],['Ab wheel',3,'10','45'],['Leg raises',3,'15','30']],
+    inferiores: [['Agachamento com barra',4,'8-10','90'],['Leg press',4,'10','90'],['Stiff',3,'10','75'],['Cadeira extensora',3,'12','60'],['Mesa flexora',3,'12','60']]
   },
   arlivre: {
-    peito: [['Flexões explosivas',4,'10','40s'],['Flexões declinadas',3,'12','40s'],['Burpees',3,'8','50s']],
-    costas: [['Remada australiana',4,'10','45s'],['Superman dinâmico',3,'15','30s'],['Prancha lateral',3,'30s','30s']],
-    ombros: [['Pike push-ups',3,'10','45s'],['Elevação com pedras',3,'12','40s'],['Burpee + press',3,'8','50s']],
-    biceps: [['Remada australiana supinada',3,'12','40s'],['Isometria de bíceps',3,'25s','30s']],
-    triceps: [['Mergulho em banco/degrau',3,'12','45s'],['Flexão diamante',3,'12','40s']],
-    abdominais: [['Mountain climbers',4,'40s','20s'],['Prancha',3,'50s','30s'],['V-ups',3,'15','30s'],['Russian twist',3,'20','30s']],
-    inferiores: [['Agachamento jump',4,'12','40s'],['Lunges caminhando',3,'12/p','40s'],['Sprint 50m',4,'1','60s'],['Step-ups',3,'12/p','40s']]
+    peito: [['Flexões explosivas',4,'10','40'],['Flexões declinadas',3,'12','40'],['Burpees',3,'8','50']],
+    costas: [['Remada australiana',4,'10','45'],['Superman dinâmico',3,'15','30'],['Prancha lateral',3,'30s','30']],
+    ombros: [['Pike push-ups',3,'10','45'],['Elevação com pedras',3,'12','40'],['Burpee + press',3,'8','50']],
+    biceps: [['Remada australiana supinada',3,'12','40'],['Isometria de bíceps',3,'25s','30']],
+    triceps: [['Mergulho em degrau',3,'12','45'],['Flexão diamante',3,'12','40']],
+    abdominais: [['Mountain climbers',4,'40s','20'],['Prancha',3,'50s','30'],['V-ups',3,'15','30'],['Russian twist',3,'20','30']],
+    inferiores: [['Agachamento jump',4,'12','40'],['Lunges caminhando',3,'12/p','40'],['Sprint 50m',4,'1','60'],['Step-ups',3,'12/p','40']]
   }
 };
 
@@ -82,39 +77,25 @@ function buildWeekPlan(locationId, muscleId) {
   for (let w = 1; w <= 4; w++) {
     const days = [];
     for (let d = 1; d <= 5; d++) {
-      const count = 8 + ((w + d) % 5) + Math.floor(Math.random() * 4); // 8-16
+      const count = 6 + ((w + d) % 4); // 6-9 exercises
       const exercises = [];
-      for (let i = 0; i < Math.min(count, pool.length * 2); i++) {
+      for (let i = 0; i < count; i++) {
         const src = pool[i % pool.length];
-        exercises.push({ name: src[0], sets: src[1], reps: src[2], rest: src[3], done: false });
-      }
-      // pad with variations if needed
-      while (exercises.length < count) {
-        const src = pool[exercises.length % pool.length];
-        exercises.push({ name: src[0] + (exercises.length >= pool.length ? ' (série extra)' : ''), sets: src[1], reps: src[2], rest: src[3], done: false });
+        exercises.push({ name: src[0], sets: src[1], reps: src[2], rest: parseInt(src[3], 10) || 45, done: false });
       }
       days.push({ day: d, exercises, completed: false });
     }
     weeks.push({ week: w, days });
   }
   return {
-    id: 'wp' + Date.now(),
-    userId: currentUser.id,
-    location: locationId,
-    muscle: muscleId,
+    id: 'wp' + Date.now(), userId: currentUser.id,
+    location: locationId, muscle: muscleId,
     title: `Plano 4 semanas – ${muscleLabel(muscleId)} (${locLabel(locationId)})`,
-    weeks,
-    createdAt: todayStr(),
-    source: 'plano'
+    weeks, createdAt: todayStr(), source: 'plano'
   };
 }
-
-function locLabel(id) {
-  return (RACYFIT_CONFIG.TRAINING_LOCATIONS.find(l => l.id === id) || {}).name || id;
-}
-function muscleLabel(id) {
-  return (RACYFIT_CONFIG.MUSCLE_GROUPS.find(m => m.id === id) || {}).name || id;
-}
+function locLabel(id) { return (RACYFIT_CONFIG.TRAINING_LOCATIONS.find(l => l.id === id) || {}).name || id; }
+function muscleLabel(id) { return (RACYFIT_CONFIG.MUSCLE_GROUPS.find(m => m.id === id) || {}).name || id; }
 
 /* ========== AUTH ========== */
 const Auth = {
@@ -134,10 +115,6 @@ const Auth = {
     document.getElementById('auth-methods').classList.add('hide');
     document.getElementById('auth-email-form').classList.add('hide');
     document.getElementById('register-form').classList.remove('hide');
-    const sel = document.getElementById('reg-province');
-    if (sel && !sel.options.length) {
-      RACYFIT_CONFIG.PROVINCES.forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o); });
-    }
   },
   updateBadges() {
     const last = localStorage.getItem(LAST_AUTH_KEY);
@@ -152,7 +129,7 @@ const Auth = {
     if (USE_SUPABASE && supabaseClient) {
       await supabaseClient.auth.signInWithOAuth({ provider: 'apple' });
     } else {
-      toast('Apple Sign-In disponível com Supabase configurado. Use e-mail por agora.');
+      toast('Apple disponível com Supabase. Use e-mail por agora.');
       this.showEmailForm();
     }
   },
@@ -162,7 +139,7 @@ const Auth = {
     if (USE_SUPABASE && supabaseClient) {
       await supabaseClient.auth.signInWithOAuth({ provider: 'google' });
     } else {
-      toast('Google Sign-In disponível com Supabase configurado. Use e-mail por agora.');
+      toast('Google disponível com Supabase. Use e-mail por agora.');
       this.showEmailForm();
     }
   },
@@ -170,35 +147,32 @@ const Auth = {
     localStorage.setItem(LAST_AUTH_KEY, 'email');
     const email = document.getElementById('login-email').value.trim().toLowerCase();
     const pass = document.getElementById('login-password').value;
+    if (!email || !pass) { toast('Preencha email e palavra-passe', true); return; }
     const user = db.users.find(u => u.email.toLowerCase() === email && u.password === pass);
     if (!user) { toast('Email ou palavra-passe incorrectos', true); return; }
     currentUser = user;
     localStorage.setItem('racyfit_session', user.id);
     enterApp();
   },
-  quickLogin(email) {
-    document.getElementById('login-email').value = email;
-    document.getElementById('login-password').value = '123456';
-    this.loginEmail();
-  },
   register() {
     const name = document.getElementById('reg-name').value.trim();
     const email = document.getElementById('reg-email').value.trim().toLowerCase();
-    const phone = document.getElementById('reg-phone').value.trim();
-    const province = document.getElementById('reg-province').value;
-    const goal = document.getElementById('reg-goal').value;
     const password = document.getElementById('reg-password').value;
-    if (!name || !email || !password) { toast('Preencha os campos obrigatórios', true); return; }
+    if (!name || !email || !password) { toast('Preencha nome, email e palavra-passe', true); return; }
+    if (password.length < 6) { toast('Palavra-passe com pelo menos 6 caracteres', true); return; }
     if (db.users.some(u => u.email === email)) { toast('Email já registado', true); return; }
     const newUser = {
-      id: 'u' + Date.now(), name, email, password, role: 'Aluno',
-      phone, province, goal, gymId: null, membershipStatus: null, lastPayment: null
+      id: 'u' + Date.now(), name, email, password,
+      role: RACYFIT_CONFIG.DEFAULT_ROLE,
+      phone: '', province: RACYFIT_CONFIG.DEFAULT_PROVINCE,
+      goal: 'Condicionamento físico', gymId: null,
+      membershipStatus: 'Pendente', lastPayment: null
     };
     db.users.push(newUser); saveDB();
     currentUser = newUser;
     localStorage.setItem('racyfit_session', newUser.id);
     localStorage.setItem(LAST_AUTH_KEY, 'email');
-    toast('Conta criada com sucesso!');
+    toast('Conta criada! Bem-vindo à RacyFit.');
     enterApp();
   },
   logout() {
@@ -219,9 +193,11 @@ function enterApp() {
   document.getElementById('auth-screen').classList.add('hide');
   document.getElementById('app-screen').classList.remove('hide');
   document.getElementById('user-role-badge').textContent = roleLabel(currentUser.role);
+  // Inject logos
+  const hl = document.getElementById('header-logo');
+  if (hl) hl.innerHTML = racyfitLogoSVG(32);
   buildNav();
   if (currentUser.role === 'Aluno') {
-    // Restaurar plano activo se existir
     const existing = db.workouts.find(w => w.userId === currentUser.id && w.source === 'plano');
     if (existing) {
       alunoStep.location = existing.location;
@@ -253,8 +229,7 @@ function buildNav() {
     items = [
       { id: 'home', icon: 'fa-home', label: 'Painel' },
       { id: 'alunos', icon: 'fa-users', label: 'Alunos' },
-      { id: 'treinos', icon: 'fa-clipboard-list', label: 'Treinos' },
-      { id: 'mensalidades', icon: 'fa-money-bill', label: 'Mensalidades' },
+      { id: 'pagamentos', icon: 'fa-money-bill', label: 'Pagamentos' },
       { id: 'perfil', icon: 'fa-user', label: 'Perfil' }
     ];
   } else {
@@ -274,11 +249,9 @@ function buildNav() {
 
 function navigate(page) {
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === page));
-  // Map aluno shortcuts
   if (page === 'exercicios') { renderMuscleStep(); return; }
   if (page === 'plano') {
     if (alunoStep.weekPlan) renderWeekPlan();
-    else if (alunoStep.muscle) renderWeekPlan();
     else if (alunoStep.location) renderMuscleStep();
     else renderLocationStep();
     return;
@@ -286,13 +259,13 @@ function navigate(page) {
   if (page === 'local') { renderLocationStep(); return; }
   const map = {
     home: renderDashboard, nutricao: renderNutricao, corrida: renderCorrida, perfil: renderPerfil,
-    alunos: renderAlunos, treinos: renderTreinosPT, mensalidades: renderMensalidades,
+    alunos: renderAlunos, pagamentos: renderPagamentosDono,
     ginasios: renderGinasios, utilizadores: renderUtilizadores
   };
   if (map[page]) map[page]();
 }
 
-/* ========== PASSO 1: LOCAL ========== */
+/* ========== PASSO 1 ========== */
 function renderLocationStep() {
   const c = document.getElementById('main-content');
   c.innerHTML = `
@@ -307,20 +280,15 @@ function renderLocationStep() {
           </div>
         </div>
       `).join('')}
-    </div>
-  `;
-  // highlight exercicios nav conceptually
-  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === 'exercicios' || b.dataset.nav === 'plano'));
+    </div>`;
 }
 
 function selectLocation(id) {
-  alunoStep.location = id;
-  alunoStep.muscle = null;
-  alunoStep.weekPlan = null;
+  alunoStep.location = id; alunoStep.muscle = null; alunoStep.weekPlan = null;
   renderMuscleStep();
 }
 
-/* ========== PASSO 2: GRUPO MUSCULAR ========== */
+/* ========== PASSO 2 ========== */
 function renderMuscleStep() {
   const c = document.getElementById('main-content');
   if (!alunoStep.location) { renderLocationStep(); return; }
@@ -335,25 +303,22 @@ function renderMuscleStep() {
           <div class="muscle-icon"><i class="fas ${m.icon}"></i></div>
         </div>
       `).join('')}
-    </div>
-  `;
+    </div>`;
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === 'exercicios'));
 }
 
 function selectMuscle(id) {
   alunoStep.muscle = id;
-  // Create or reuse week plan
   let plan = db.workouts.find(w => w.userId === currentUser.id && w.source === 'plano' && w.location === alunoStep.location && w.muscle === id);
   if (!plan) {
     plan = buildWeekPlan(alunoStep.location, id);
-    db.workouts.push(plan);
-    saveDB();
+    db.workouts.push(plan); saveDB();
   }
   alunoStep.weekPlan = plan;
   renderWeekPlan();
 }
 
-/* ========== PASSO 3: PLANO 4 SEMANAS ========== */
+/* ========== PASSO 3 ========== */
 function renderWeekPlan() {
   const c = document.getElementById('main-content');
   const plan = alunoStep.weekPlan;
@@ -363,9 +328,7 @@ function renderWeekPlan() {
     <div class="plan-header">
       <div class="plan-title">Plano de 4 semanas</div>
       <div class="plan-sub">Desafie-se</div>
-      <div class="plan-meta">
-        <span>${locLabel(plan.location)}</span> · <span>${muscleLabel(plan.muscle)}</span>
-      </div>
+      <div class="plan-meta"><span>${locLabel(plan.location)}</span> · <span>${muscleLabel(plan.muscle)}</span></div>
     </div>
     ${plan.weeks.map(w => `
       <div class="week-card">
@@ -374,9 +337,9 @@ function renderWeekPlan() {
           <div class="week-title">SEMANA ${w.week}</div>
           ${w.days.map(d => {
             const doneCount = d.exercises.filter(e => e.done).length;
-            const allDone = doneCount === d.exercises.length;
+            const allDone = doneCount === d.exercises.length && d.exercises.length > 0;
             return `
-              <div class="day-row ${allDone ? 'done' : ''}" onclick="openDay(${w.week},${d.day})">
+              <div class="day-row ${allDone ? 'done' : ''}" onclick="startGuided(${w.week},${d.day})">
                 <div class="day-num">${d.day}</div>
                 <div class="day-info">
                   <div class="day-label">Dia ${d.day}</div>
@@ -387,49 +350,131 @@ function renderWeekPlan() {
           }).join('')}
         </div>
       </div>
-    `).join('')}
-  `;
+    `).join('')}`;
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === 'plano'));
 }
 
-function openDay(weekNum, dayNum) {
-  const plan = alunoStep.weekPlan;
-  const week = plan.weeks.find(w => w.week === weekNum);
-  const day = week.days.find(d => d.day === dayNum);
-  const c = document.getElementById('main-content');
-  const doneCount = day.exercises.filter(e => e.done).length;
-  const pct = Math.round((doneCount / day.exercises.length) * 100);
-  c.innerHTML = `
-    <button class="btn-back" onclick="renderWeekPlan()"><i class="fas fa-arrow-left"></i> Voltar ao plano</button>
-    <h2 class="font-bold mb-1" style="font-size:1.15rem">Semana ${weekNum} · Dia ${dayNum}</h2>
-    <p class="text-sm text-muted mb-3">${muscleLabel(plan.muscle)} · ${locLabel(plan.location)}</p>
-    <div class="progress-bar mb-4"><div class="progress-fill" style="width:${pct}%"></div></div>
-    <div class="card">
-      ${day.exercises.map((ex, i) => `
-        <label class="exercise-item ${ex.done ? 'done' : ''}">
-          <input type="checkbox" ${ex.done ? 'checked' : ''} onchange="toggleDayEx(${weekNum},${dayNum},${i})" />
-          <span><strong>${ex.name}</strong> — ${ex.sets}×${ex.reps} (${ex.rest})</span>
-        </label>
-      `).join('')}
-    </div>
-  `;
-}
-
-function toggleDayEx(weekNum, dayNum, idx) {
+/* ========== GUIDED WORKOUT ========== */
+function startGuided(weekNum, dayNum) {
   const plan = alunoStep.weekPlan;
   const day = plan.weeks.find(w => w.week === weekNum).days.find(d => d.day === dayNum);
-  day.exercises[idx].done = !day.exercises[idx].done;
-  day.completed = day.exercises.every(e => e.done);
-  // sync to db
-  const dbPlan = db.workouts.find(w => w.id === plan.id);
-  if (dbPlan) {
-    dbPlan.weeks = plan.weeks;
-    saveDB();
-  }
-  openDay(weekNum, dayNum);
+  // find first not done
+  let startIdx = day.exercises.findIndex(e => !e.done);
+  if (startIdx < 0) startIdx = 0;
+  guided = { week: weekNum, day: dayNum, idx: startIdx };
+  renderGuidedExercise();
 }
 
-/* ========== DASHBOARD (não-aluno) ========== */
+function renderGuidedExercise() {
+  const plan = alunoStep.weekPlan;
+  const day = plan.weeks.find(w => w.week === guided.week).days.find(d => d.day === guided.day);
+  const total = day.exercises.length;
+  const ex = day.exercises[guided.idx];
+  const c = document.getElementById('main-content');
+
+  if (guided.idx >= total) {
+    // Day complete
+    day.completed = true;
+    savePlan();
+    c.innerHTML = `
+      <div class="share-card">
+        <div class="share-logo">${racyfitLogoSVG(56)}</div>
+        <div class="share-title">Treino concluído!</div>
+        <p class="text-sm text-muted">Semana ${guided.week} · Dia ${guided.day}</p>
+        <div class="share-stats">
+          <div class="share-stat"><div class="val">${total}</div><div class="lbl">Exercícios</div></div>
+          <div class="share-stat"><div class="val">${locLabel(plan.location)}</div><div class="lbl">Local</div></div>
+        </div>
+        <p class="text-sm mb-3">${muscleLabel(plan.muscle)}</p>
+        <button class="btn btn-lime btn-full btn-lg mb-2" onclick="shareWorkoutDay()">
+          <i class="fab fa-whatsapp"></i> Partilhar no WhatsApp
+        </button>
+        <button class="btn btn-ghost btn-full" onclick="renderWeekPlan()">Voltar ao plano</button>
+      </div>`;
+    return;
+  }
+
+  const restSec = ex.rest || 45;
+  c.innerHTML = `
+    <button class="btn-back" onclick="renderWeekPlan()"><i class="fas fa-arrow-left"></i> Sair do treino</button>
+    <div class="exercise-focus">
+      <div class="ex-progress">Exercício ${guided.idx + 1} de ${total}</div>
+      <div class="progress-bar mb-4" style="max-width:200px;margin-left:auto;margin-right:auto">
+        <div class="progress-fill" style="width:${Math.round((guided.idx / total) * 100)}%"></div>
+      </div>
+      <div class="ex-name">${ex.name}</div>
+      <div class="ex-detail">${ex.sets} séries × ${ex.reps}</div>
+      <div class="ex-rest-hint">Descanso: ${restSec}s</div>
+      <button class="btn btn-lime btn-lg btn-full" onclick="completeExercise(${restSec})">
+        Concluir Exercício →
+      </button>
+    </div>`;
+}
+
+function completeExercise(restSec) {
+  const plan = alunoStep.weekPlan;
+  const day = plan.weeks.find(w => w.week === guided.week).days.find(d => d.day === guided.day);
+  day.exercises[guided.idx].done = true;
+  day.completed = day.exercises.every(e => e.done);
+  savePlan();
+  guided.idx++;
+  // Show rest timer if more exercises remain
+  if (guided.idx < day.exercises.length) {
+    startRestTimer(restSec || 45);
+  } else {
+    renderGuidedExercise(); // will show completion
+  }
+}
+
+function savePlan() {
+  const dbPlan = db.workouts.find(w => w.id === alunoStep.weekPlan.id);
+  if (dbPlan) { dbPlan.weeks = alunoStep.weekPlan.weeks; saveDB(); }
+}
+
+function startRestTimer(seconds) {
+  restSeconds = seconds;
+  const overlay = document.getElementById('rest-overlay');
+  overlay.classList.remove('hide');
+  updateRestDisplay();
+  clearInterval(restTimer);
+  restTimer = setInterval(() => {
+    restSeconds--;
+    updateRestDisplay();
+    if (restSeconds <= 0) { skipRest(); }
+  }, 1000);
+}
+
+function updateRestDisplay() {
+  const m = String(Math.floor(restSeconds / 60)).padStart(2, '0');
+  const s = String(restSeconds % 60).padStart(2, '0');
+  document.getElementById('rest-time').textContent = `${m}:${s}`;
+}
+
+function skipRest() {
+  clearInterval(restTimer);
+  document.getElementById('rest-overlay').classList.add('hide');
+  renderGuidedExercise();
+}
+
+function shareWorkoutDay() {
+  const plan = alunoStep.weekPlan;
+  const day = plan.weeks.find(w => w.week === guided.week).days.find(d => d.day === guided.day);
+  const text = `💪 Treino concluído na RacyFit!\n\n📍 ${locLabel(plan.location)} · ${muscleLabel(plan.muscle)}\n📅 Semana ${guided.week}, Dia ${guided.day}\n✅ ${day.exercises.length} exercícios\n\n#RacyFit #FitnessAngola`;
+  doShare(text);
+}
+
+function doShare(text) {
+  if (navigator.share) {
+    navigator.share({ title: 'RacyFit', text }).catch(() => openWhatsApp(text));
+  } else {
+    openWhatsApp(text);
+  }
+}
+function openWhatsApp(text) {
+  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+}
+
+/* ========== DASHBOARD ========== */
 function renderDashboard() {
   const c = document.getElementById('main-content');
   const role = currentUser.role;
@@ -437,7 +482,8 @@ function renderDashboard() {
     const gym = db.gyms.find(g => g.id === currentUser.gymId);
     const alunos = db.users.filter(u => u.role === 'Aluno' && u.gymId === currentUser.gymId);
     const pagos = alunos.filter(a => a.membershipStatus === 'Pago').length;
-    const pend = alunos.filter(a => a.membershipStatus === 'Pendente' || a.membershipStatus === 'Atrasado').length;
+    const pend = alunos.filter(a => a.membershipStatus !== 'Pago').length;
+    const pendingProofs = db.payments.filter(p => p.status === 'pending').length;
     c.innerHTML = `
       <div class="mb-6">
         <h2 style="font-size:1.4rem;font-weight:800">${gym ? gym.name : 'Painel do Ginásio'}</h2>
@@ -446,22 +492,21 @@ function renderDashboard() {
       <div class="stats-grid">
         <div class="card stat-card"><div class="label">Alunos</div><div class="value">${alunos.length}</div></div>
         <div class="card stat-card"><div class="label">Mensalidades Pagas</div><div class="value">${pagos}</div></div>
-        <div class="card stat-card"><div class="label">Pendentes/Atrasados</div><div class="value" style="color:var(--yellow)">${pend}</div></div>
-        <div class="card stat-card"><div class="label">Plano</div><div class="value" style="font-size:0.95rem">${gym?.plan || '-'}</div></div>
+        <div class="card stat-card"><div class="label">Pendentes</div><div class="value" style="color:var(--yellow)">${pend}</div></div>
+        <div class="card stat-card"><div class="label">Comprovativos</div><div class="value">${pendingProofs}</div></div>
       </div>
       <div class="card">
-        <h3 class="font-bold mb-3">Ações Rápidas</h3>
+        <h3 class="font-bold mb-3">Ações</h3>
         <div class="space-y-2">
           <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('alunos')"><i class="fas fa-user-plus text-lime"></i> Gerir Alunos</button>
-          <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('treinos')"><i class="fas fa-dumbbell text-lime"></i> Atribuir Treinos</button>
-          <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('mensalidades')"><i class="fas fa-money-bill-wave text-lime"></i> Mensalidades (AOA)</button>
+          <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('pagamentos')"><i class="fas fa-money-bill-wave text-lime"></i> Pagamentos (AOA)</button>
         </div>
       </div>`;
   } else {
     c.innerHTML = `
       <div class="mb-6">
-        <h2 style="font-size:1.4rem;font-weight:800">Dashboard SuperAdmin</h2>
-        <p class="text-sm text-muted">Visão geral da plataforma RacyFit</p>
+        <h2 style="font-size:1.4rem;font-weight:800">Dashboard</h2>
+        <p class="text-sm text-muted">Visão geral RacyFit</p>
       </div>
       <div class="stats-grid">
         <div class="card stat-card"><div class="label">Utilizadores</div><div class="value">${db.users.length}</div></div>
@@ -470,7 +515,6 @@ function renderDashboard() {
         <div class="card stat-card"><div class="label">Actividades</div><div class="value">${db.activities.length}</div></div>
       </div>
       <div class="card">
-        <h3 class="font-bold mb-3">Ações</h3>
         <button class="btn btn-ghost btn-full mb-2" style="justify-content:flex-start" onclick="navigate('ginasios')"><i class="fas fa-building text-lime"></i> Gerir Ginásios</button>
         <button class="btn btn-ghost btn-full" style="justify-content:flex-start" onclick="navigate('utilizadores')"><i class="fas fa-users text-lime"></i> Gerir Utilizadores</button>
       </div>`;
@@ -486,10 +530,9 @@ const angolanFoods = {
   'mandioca': { cal: 160, p: 1, c: 38, f: 0.3 }, 'banana-pão': { cal: 120, p: 1, c: 30, f: 0.3 },
   'banana': { cal: 90, p: 1, c: 23, f: 0.3 }, 'frango grelhado': { cal: 220, p: 35, c: 0, f: 8 },
   'frango': { cal: 200, p: 30, c: 0, f: 8 }, 'muamba': { cal: 350, p: 22, c: 15, f: 22 },
-  'cacusso': { cal: 190, p: 24, c: 2, f: 9 }, 'kitaba': { cal: 280, p: 8, c: 12, f: 22 },
-  'ovo': { cal: 80, p: 7, c: 1, f: 5 }, 'pão': { cal: 150, p: 5, c: 28, f: 2 },
-  'café': { cal: 5, p: 0, c: 1, f: 0 }, 'batata doce': { cal: 110, p: 2, c: 26, f: 0.1 },
-  'couve': { cal: 40, p: 3, c: 6, f: 0.5 }
+  'cacusso': { cal: 190, p: 24, c: 2, f: 9 }, 'ovo': { cal: 80, p: 7, c: 1, f: 5 },
+  'pão': { cal: 150, p: 5, c: 28, f: 2 }, 'café': { cal: 5, p: 0, c: 1, f: 0 },
+  'batata doce': { cal: 110, p: 2, c: 26, f: 0.1 }, 'couve': { cal: 40, p: 3, c: 6, f: 0.5 }
 };
 
 function renderNutricao() {
@@ -515,29 +558,24 @@ function renderNutricao() {
     <div class="card mb-4 space-y-3">
       <h3 class="font-bold text-sm">Identificar refeição</h3>
       <div class="form-group">
-        <label>Escreva o que comeu</label>
-        <textarea id="meal-desc" rows="2" placeholder="Ex: funge com calulu de peixe e feijão de óleo de palma"></textarea>
+        <label>O que comeu?</label>
+        <textarea id="meal-desc" rows="2" placeholder="Ex: funge com calulu de peixe"></textarea>
       </div>
       <div class="form-group">
-        <label>Tipo de refeição</label>
+        <label>Tipo</label>
         <select id="meal-type">
           <option>Pequeno-almoço</option><option selected>Almoço</option>
           <option>Jantar</option><option>Lanche</option>
         </select>
       </div>
-      <div class="flex gap-2">
-        <button class="btn btn-lime" style="flex:1" onclick="analyzeMeal()"><i class="fas fa-search"></i> Identificar</button>
-        <label class="btn btn-ghost" style="flex:1;cursor:pointer">
-          <i class="fas fa-camera"></i> Foto
-          <input type="file" accept="image/*" capture="environment" class="hide" onchange="handleMealPhoto(this)" />
-        </label>
-      </div>
+      <button class="btn btn-lime btn-full" onclick="analyzeMeal()"><i class="fas fa-search"></i> Identificar</button>
       <div id="meal-result"></div>
     </div>
     <h3 class="font-bold mb-3">Refeições de hoje</h3>
     <div class="space-y-2">
-      ${todayMeals.length === 0 ? '<p class="text-sm text-muted">Nenhuma refeição registada hoje.</p>' :
-        todayMeals.map(m => `
+      ${todayMeals.length === 0
+        ? '<div class="empty-state"><i class="fas fa-utensils"></i><p>Ainda sem refeições registadas</p></div>'
+        : todayMeals.map(m => `
           <div class="card flex-between">
             <div>
               <p class="text-sm font-bold">${m.description}</p>
@@ -547,33 +585,26 @@ function renderNutricao() {
           </div>`).join('')}
     </div>`;
 }
-
 function analyzeMeal() {
   const desc = document.getElementById('meal-desc').value.trim().toLowerCase();
   if (!desc) { toast('Descreva a refeição', true); return; }
   const type = document.getElementById('meal-type').value;
   const el = document.getElementById('meal-result');
-  el.innerHTML = `<p class="text-sm text-muted pulse"><i class="fas fa-spinner fa-spin"></i> A identificar alimentos...</p>`;
+  el.innerHTML = `<p class="text-sm text-muted pulse">A identificar...</p>`;
   setTimeout(() => {
     let cal = 0, p = 0, c = 0, f = 0, found = [];
     for (const [food, vals] of Object.entries(angolanFoods)) {
       if (desc.includes(food)) { cal += vals.cal; p += vals.p; c += vals.c; f += vals.f; found.push(food); }
     }
-    if (!found.length) { cal = 450; p = 20; c = 50; f = 15; found = ['refeição genérica']; }
+    if (!found.length) { cal = 450; p = 20; c = 50; f = 15; found = ['refeição']; }
     if (found.length > 2) { cal = Math.round(cal * 0.85); p = Math.round(p * 0.85); c = Math.round(c * 0.85); f = Math.round(f * 0.85); }
     el.innerHTML = `
       <div style="background:var(--bg-hover);border-radius:0.75rem;padding:0.75rem;margin-top:0.5rem">
         <p class="text-sm font-bold mb-1">Refeição identificada: ${found.join(', ')}</p>
         <p class="text-xs text-muted mb-2">${cal} kcal • P ${p}g • C ${c}g • G ${f}g</p>
-        <button class="btn btn-lime btn-full btn-sm" onclick="saveMeal('${desc.replace(/'/g,"\\'")}', '${type}', ${cal}, ${p}, ${c}, ${f})">Guardar no Diário</button>
+        <button class="btn btn-lime btn-full btn-sm" onclick="saveMeal('${desc.replace(/'/g,"\\'")}', '${type}', ${cal}, ${p}, ${c}, ${f})">Guardar</button>
       </div>`;
-  }, 900);
-}
-function handleMealPhoto(input) {
-  if (!input.files?.[0]) return;
-  document.getElementById('meal-desc').value = 'Prato típico angolano (foto)';
-  toast('Foto recebida. A estimar com base em pratos comuns.');
-  analyzeMeal();
+  }, 700);
 }
 function saveMeal(desc, type, cal, p, c, f) {
   db.meals.push({ id: 'm' + Date.now(), userId: currentUser.id, date: todayStr(), type,
@@ -582,7 +613,7 @@ function saveMeal(desc, type, cal, p, c, f) {
 }
 function deleteMeal(id) { db.meals = db.meals.filter(m => m.id !== id); saveDB(); renderNutricao(); }
 
-/* ========== CORRIDA GPS ========== */
+/* ========== CORRIDA ========== */
 let tracking = false, watchId = null, startTime = null, path = [], totalDist = 0;
 
 function renderCorrida() {
@@ -593,7 +624,7 @@ function renderCorrida() {
     <h2 class="font-bold mb-4" style="font-size:1.2rem"><i class="fas fa-running text-lime"></i> Corrida & Comunidade</h2>
     <div class="card mb-4">
       <div class="map-box" id="map-placeholder">
-        <i class="fas fa-map-marked-alt" style="font-size:1.75rem;margin-bottom:0.5rem"></i>GPS pronto para iniciar
+        <i class="fas fa-map-marked-alt" style="font-size:1.75rem;margin-bottom:0.5rem"></i>GPS pronto
       </div>
       <div class="live-stats">
         <div><div class="label">Distância</div><div class="value lime" id="live-dist">0.00 km</div></div>
@@ -606,8 +637,9 @@ function renderCorrida() {
     </div>
     <div class="card mb-4">
       <h3 class="font-bold mb-3"><i class="fas fa-trophy" style="color:#fbbf24"></i> Ranking Semanal – Angola</h3>
-      <div class="space-y-2">
-        ${ranking.map((r, i) => `
+      ${ranking.length === 0
+        ? '<div class="empty-state" style="padding:1.5rem"><p>Ainda sem actividades no ranking</p></div>'
+        : `<div class="space-y-2">${ranking.map((r, i) => `
           <div class="ranking-item">
             <span class="rank-badge">${i + 1}</span>
             <div style="flex:1">
@@ -615,13 +647,13 @@ function renderCorrida() {
               <p class="text-xs text-muted">${r.province}</p>
             </div>
             <span class="font-bold text-sm">${r.km.toFixed(1)} km</span>
-          </div>`).join('')}
-      </div>
+          </div>`).join('')}</div>`}
     </div>
     <h3 class="font-bold mb-3">As Minhas Actividades</h3>
     <div class="space-y-2">
-      ${myActs.length === 0 ? '<p class="text-sm text-muted">Nenhuma actividade ainda.</p>' :
-        myActs.map(a => `
+      ${myActs.length === 0
+        ? '<div class="empty-state"><i class="fas fa-running"></i><p>Ainda sem actividades registadas</p></div>'
+        : myActs.map(a => `
           <div class="card flex-between">
             <div>
               <p class="text-sm font-bold"><i class="fas fa-${a.type === 'Corrida' ? 'running' : 'walking'} text-lime"></i> ${a.type}</p>
@@ -647,9 +679,9 @@ function startTracking() {
   if (!navigator.geolocation) { toast('GPS não disponível', true); return; }
   tracking = true; path = []; totalDist = 0; startTime = Date.now();
   const btn = document.getElementById('btn-start-run');
-  btn.innerHTML = '<i class="fas fa-stop"></i> Terminar Actividade';
+  btn.innerHTML = '<i class="fas fa-stop"></i> Terminar';
   btn.classList.remove('btn-lime'); btn.style.background = 'var(--red)'; btn.style.color = '#fff';
-  document.getElementById('map-placeholder').innerHTML = '<i class="fas fa-satellite-dish text-lime pulse" style="font-size:1.75rem;margin-bottom:0.5rem"></i>A seguir percurso...';
+  document.getElementById('map-placeholder').innerHTML = '<i class="fas fa-satellite-dish text-lime pulse" style="font-size:1.75rem;margin-bottom:0.5rem"></i>A seguir...';
   watchId = navigator.geolocation.watchPosition(onPosition, err => toast('Erro GPS: ' + err.message, true), { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
   window._runTimer = setInterval(updateLiveUI, 1000);
 }
@@ -680,7 +712,25 @@ function stopTracking() {
   const pace = `${Math.floor(paceSec / 60)}:${String(Math.floor(paceSec % 60)).padStart(2, '0')}`;
   const type = dist > 3 && paceSec < 420 ? 'Corrida' : 'Caminhada';
   db.activities.push({ id: 'a' + Date.now(), userId: currentUser.id, type, distance: dist, duration: durationMin, calories, path: path.slice(0, 50), date: todayStr(), pace });
-  saveDB(); toast(`Actividade guardada: ${dist} km em ${durationMin} min`); renderCorrida();
+  saveDB();
+  // Share card
+  const text = `🏃 ${type} concluída na RacyFit!\n\n📏 ${dist} km\n⏱ ${durationMin} min\n🔥 ${calories} kcal\n⚡ Ritmo ${pace}/km\n\n#RacyFit #FitnessAngola`;
+  const c = document.getElementById('main-content');
+  c.innerHTML = `
+    <div class="share-card">
+      <div class="share-logo">${racyfitLogoSVG(56)}</div>
+      <div class="share-title">${type} concluída!</div>
+      <div class="share-stats">
+        <div class="share-stat"><div class="val">${dist}</div><div class="lbl">km</div></div>
+        <div class="share-stat"><div class="val">${durationMin}</div><div class="lbl">min</div></div>
+        <div class="share-stat"><div class="val">${calories}</div><div class="lbl">kcal</div></div>
+      </div>
+      <button class="btn btn-lime btn-full btn-lg mb-2" onclick='doShare(${JSON.stringify(text)})'>
+        <i class="fab fa-whatsapp"></i> Partilhar no WhatsApp
+      </button>
+      <button class="btn btn-ghost btn-full" onclick="renderCorrida()">Voltar</button>
+    </div>`;
+  toast(`${type}: ${dist} km guardados`);
 }
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
@@ -688,104 +738,187 @@ function haversine(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/* ========== B2B ========== */
+/* ========== PERFIL + PAGAMENTO AOA ========== */
+function renderPerfil() {
+  const c = document.getElementById('main-content');
+  const status = currentUser.membershipStatus || 'Pendente';
+  const sc = status === 'Pago' ? 'status-pago' : status === 'Atrasado' ? 'status-atrasado' : 'status-pendente';
+  const fee = RACYFIT_CONFIG.PAYMENT.monthlyFee;
+  const myProofs = db.payments.filter(p => p.userId === currentUser.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  c.innerHTML = `
+    <h2 class="font-bold mb-4" style="font-size:1.2rem">Meu Perfil</h2>
+    <div class="card space-y-3 mb-4">
+      <div class="flex gap-3" style="align-items:center">
+        <div style="width:56px;height:56px;border-radius:50%;background:var(--lime-bg);display:flex;align-items:center;justify-content:center;font-size:1.4rem;color:var(--lime)"><i class="fas fa-user"></i></div>
+        <div>
+          <p class="font-bold" style="font-size:1.1rem">${currentUser.name}</p>
+          <p class="text-sm text-muted">${roleLabel(currentUser.role)}</p>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:0.75rem" class="space-y-2 text-sm">
+        <p><span class="text-muted">Email:</span> ${currentUser.email}</p>
+        <p><span class="text-muted">Província:</span> ${currentUser.province}</p>
+      </div>
+    </div>
+
+    ${currentUser.role === 'Aluno' ? `
+    <h3 class="font-bold mb-3">Assinatura / Mensalidade</h3>
+    <div class="card mb-4">
+      <div class="flex-between mb-3">
+        <span class="text-sm">Estado</span>
+        <span class="status-badge ${sc}">${status}</span>
+      </div>
+      <div class="payment-box">
+        <div class="pay-row"><span class="pay-label">Valor</span><span class="pay-val text-lime">${fee.toLocaleString('pt-AO')} AOA</span></div>
+        <div class="pay-row"><span class="pay-label">Entidade</span><span class="pay-val">${RACYFIT_CONFIG.PAYMENT.entity}</span></div>
+        <div class="pay-row"><span class="pay-label">IBAN</span><span class="pay-val">${RACYFIT_CONFIG.PAYMENT.iban}</span></div>
+        <div class="pay-row"><span class="pay-label">Multicaixa</span><span class="pay-val">${RACYFIT_CONFIG.PAYMENT.multicaixa}</span></div>
+      </div>
+      <div class="form-group mt-3">
+        <label>Enviar comprovativo (foto ou PDF)</label>
+        <input type="file" id="proof-file" accept="image/*,application/pdf" />
+      </div>
+      <button class="btn btn-lime btn-full" onclick="submitProof()"><i class="fas fa-upload"></i> Enviar Comprovativo</button>
+      ${myProofs.length ? `
+        <div class="mt-3 space-y-2">
+          <p class="text-xs text-muted">Comprovativos enviados:</p>
+          ${myProofs.map(p => `
+            <div class="flex-between text-sm">
+              <span>${p.createdAt.slice(0, 10)}</span>
+              <span class="status-badge ${p.status === 'confirmed' ? 'status-pago' : 'status-pendente'}">${p.status === 'confirmed' ? 'Confirmado' : 'Em análise'}</span>
+            </div>`).join('')}
+        </div>` : ''}
+    </div>` : ''}
+
+    <button class="btn btn-danger btn-full" onclick="Auth.logout()">Terminar Sessão</button>`;
+}
+
+function submitProof() {
+  const input = document.getElementById('proof-file');
+  if (!input.files || !input.files[0]) { toast('Seleccione um ficheiro', true); return; }
+  const file = input.files[0];
+  const reader = new FileReader();
+  reader.onload = () => {
+    db.payments.push({
+      id: 'pay' + Date.now(),
+      userId: currentUser.id,
+      userName: currentUser.name,
+      amount: RACYFIT_CONFIG.PAYMENT.monthlyFee,
+      status: 'pending',
+      proofDataUrl: reader.result,
+      proofName: file.name,
+      createdAt: new Date().toISOString(),
+      confirmedAt: null,
+      confirmedBy: null
+    });
+    saveDB();
+    toast('Comprovativo enviado! Aguarda confirmação.');
+    renderPerfil();
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ========== DONO: PAGAMENTOS ========== */
+function renderPagamentosDono() {
+  const c = document.getElementById('main-content');
+  const pending = db.payments.filter(p => p.status === 'pending');
+  const confirmed = db.payments.filter(p => p.status === 'confirmed');
+  c.innerHTML = `
+    <h2 class="font-bold mb-4" style="font-size:1.2rem">Pagamentos (AOA)</h2>
+    <h3 class="font-bold text-sm mb-2">A confirmar (${pending.length})</h3>
+    <div class="space-y-2 mb-6">
+      ${pending.length === 0
+        ? '<div class="empty-state" style="padding:1.5rem"><p>Nenhum comprovativo pendente</p></div>'
+        : pending.map(p => `
+          <div class="card">
+            <div class="flex-between mb-2">
+              <div>
+                <p class="font-bold">${p.userName || 'Aluno'}</p>
+                <p class="text-xs text-muted">${p.createdAt.slice(0, 16).replace('T', ' ')} · ${p.amount.toLocaleString('pt-AO')} AOA</p>
+              </div>
+              ${p.proofDataUrl && p.proofDataUrl.startsWith('data:image')
+                ? `<img class="proof-thumb" src="${p.proofDataUrl}" alt="comprovativo" />`
+                : `<span class="text-xs text-muted">${p.proofName || 'PDF'}</span>`}
+            </div>
+            <button class="btn btn-lime btn-full btn-sm" onclick="confirmPayment('${p.id}')">
+              <i class="fas fa-check"></i> Confirmar Pagamento (AOA)
+            </button>
+          </div>`).join('')}
+    </div>
+    <h3 class="font-bold text-sm mb-2">Confirmados</h3>
+    <div class="space-y-2">
+      ${confirmed.length === 0
+        ? '<p class="text-sm text-muted">Ainda sem pagamentos confirmados.</p>'
+        : confirmed.slice(0, 10).map(p => `
+          <div class="card flex-between">
+            <div>
+              <p class="font-bold text-sm">${p.userName}</p>
+              <p class="text-xs text-muted">${p.confirmedAt ? p.confirmedAt.slice(0, 10) : ''} · ${p.amount.toLocaleString('pt-AO')} AOA</p>
+            </div>
+            <span class="status-badge status-pago">Pago</span>
+          </div>`).join('')}
+    </div>`;
+}
+
+function confirmPayment(payId) {
+  const pay = db.payments.find(p => p.id === payId);
+  if (!pay) return;
+  pay.status = 'confirmed';
+  pay.confirmedAt = new Date().toISOString();
+  pay.confirmedBy = currentUser.id;
+  const user = db.users.find(u => u.id === pay.userId);
+  if (user) {
+    user.membershipStatus = 'Pago';
+    user.lastPayment = todayStr();
+  }
+  saveDB();
+  toast('Pagamento confirmado!');
+  renderPagamentosDono();
+}
+
+/* ========== ALUNOS (Dono) ========== */
 function renderAlunos() {
   const c = document.getElementById('main-content');
-  const alunos = db.users.filter(u => u.role === 'Aluno' && (currentUser.role === 'SuperAdmin' || u.gymId === currentUser.gymId));
+  const alunos = db.users.filter(u => u.role === 'Aluno' && (currentUser.role === 'SuperAdmin' || u.gymId === currentUser.gymId || !u.gymId));
   c.innerHTML = `
     <div class="flex-between mb-4">
       <h2 class="font-bold" style="font-size:1.2rem">Alunos</h2>
       <button class="btn btn-lime btn-sm" onclick="document.getElementById('add-aluno-form').classList.toggle('hide')"><i class="fas fa-plus"></i> Novo</button>
     </div>
     <div id="add-aluno-form" class="card mb-4 hide space-y-3">
-      <input id="new-aluno-name" placeholder="Nome completo" />
+      <input id="new-aluno-name" placeholder="Nome" />
       <input id="new-aluno-email" placeholder="Email" type="email" />
-      <input id="new-aluno-phone" placeholder="Telefone" />
-      <select id="new-aluno-province">${RACYFIT_CONFIG.PROVINCES.slice(0, 6).map(p => `<option>${p}</option>`).join('')}</select>
-      <button class="btn btn-lime btn-full" onclick="addAluno()">Cadastrar Aluno</button>
+      <button class="btn btn-lime btn-full" onclick="addAluno()">Cadastrar</button>
     </div>
     <div class="space-y-2">
-      ${alunos.map(a => {
-        const acts = db.activities.filter(x => x.userId === a.id).length;
-        const works = db.workouts.filter(x => x.userId === a.id).length;
-        const sc = a.membershipStatus === 'Pago' ? 'status-pago' : a.membershipStatus === 'Atrasado' ? 'status-atrasado' : 'status-pendente';
-        return `<div class="card"><div class="flex-between"><div>
-          <p class="font-bold">${a.name}</p>
-          <p class="text-xs text-muted">${a.phone || '-'} • ${a.province}</p>
-          <p class="text-xs mt-1">Treinos: ${works} • Actividades: ${acts}</p>
-        </div><div style="text-align:right">
-          <span class="status-badge ${sc}">${a.membershipStatus || 'Sem plano'}</span>
-          <div class="mt-2"><button class="btn btn-ghost btn-sm" onclick="assignWorkout('${a.id}')">Atribuir Treino</button></div>
-        </div></div></div>`;
-      }).join('') || '<p class="text-muted">Nenhum aluno cadastrado.</p>'}
+      ${alunos.length === 0
+        ? '<div class="empty-state"><i class="fas fa-users"></i><p>Ainda sem alunos registados</p></div>'
+        : alunos.map(a => {
+          const sc = a.membershipStatus === 'Pago' ? 'status-pago' : a.membershipStatus === 'Atrasado' ? 'status-atrasado' : 'status-pendente';
+          return `<div class="card flex-between">
+            <div>
+              <p class="font-bold">${a.name}</p>
+              <p class="text-xs text-muted">${a.email} · ${a.province}</p>
+            </div>
+            <span class="status-badge ${sc}">${a.membershipStatus || 'Pendente'}</span>
+          </div>`;
+        }).join('')}
     </div>`;
 }
 function addAluno() {
   const name = document.getElementById('new-aluno-name').value.trim();
   const email = document.getElementById('new-aluno-email').value.trim().toLowerCase();
-  const phone = document.getElementById('new-aluno-phone').value.trim();
-  const province = document.getElementById('new-aluno-province').value;
   if (!name || !email) { toast('Nome e email obrigatórios', true); return; }
-  db.users.push({ id: 'u' + Date.now(), name, email, password: '123456', role: 'Aluno', phone, province, goal: 'Condicionamento físico', gymId: currentUser.gymId, membershipStatus: 'Pendente', lastPayment: null });
+  if (db.users.some(u => u.email === email)) { toast('Email já existe', true); return; }
+  db.users.push({
+    id: 'u' + Date.now(), name, email, password: '123456', role: 'Aluno',
+    phone: '', province: RACYFIT_CONFIG.DEFAULT_PROVINCE, goal: 'Condicionamento físico',
+    gymId: currentUser.gymId || null, membershipStatus: 'Pendente', lastPayment: null
+  });
   saveDB(); toast('Aluno cadastrado!'); renderAlunos();
 }
-function assignWorkout(alunoId) {
-  db.workouts.push({
-    id: 'w' + Date.now(), userId: alunoId, title: 'Orientação de Treino – ' + currentUser.name,
-    level: 'Intermédio', location: 'Ginásio',
-    exercises: [
-      { name: 'Agachamento', sets: 3, reps: '12', rest: '60s', done: false },
-      { name: 'Supino', sets: 3, reps: '10', rest: '90s', done: false },
-      { name: 'Remada', sets: 3, reps: '12', rest: '60s', done: false },
-      { name: 'Prancha', sets: 3, reps: '40s', rest: '30s', done: false }
-    ], createdAt: todayStr(), source: 'pt'
-  });
-  saveDB(); toast('Orientação de treino atribuída!');
-}
-function renderTreinosPT() {
-  const c = document.getElementById('main-content');
-  const alunos = db.users.filter(u => u.role === 'Aluno' && u.gymId === currentUser.gymId);
-  c.innerHTML = `
-    <h2 class="font-bold mb-4" style="font-size:1.2rem">Atribuir Planos de Treino</h2>
-    <p class="text-sm text-muted mb-4">Seleccione um aluno e atribua uma orientação de treino.</p>
-    <div class="space-y-2">
-      ${alunos.map(a => {
-        const ws = db.workouts.filter(w => w.userId === a.id).length;
-        return `<div class="card flex-between"><div><p class="font-bold">${a.name}</p><p class="text-xs text-muted">${ws} treino(s)</p></div>
-          <button class="btn btn-lime btn-sm" onclick="assignWorkout('${a.id}'); renderTreinosPT();">Atribuir</button></div>`;
-      }).join('') || '<p class="text-muted">Sem alunos.</p>'}
-    </div>`;
-}
-function renderMensalidades() {
-  const c = document.getElementById('main-content');
-  const gym = db.gyms.find(g => g.id === currentUser.gymId);
-  const alunos = db.users.filter(u => u.role === 'Aluno' && u.gymId === currentUser.gymId);
-  const fee = gym?.monthlyFee || 15000;
-  c.innerHTML = `
-    <h2 class="font-bold mb-2" style="font-size:1.2rem">Mensalidades</h2>
-    <p class="text-sm text-muted mb-4">Valor mensal: <strong class="text-lime">${fee.toLocaleString('pt-AO')} AOA</strong></p>
-    <div class="space-y-2">
-      ${alunos.map(a => {
-        const status = a.membershipStatus || 'Pendente';
-        const sc = status === 'Pago' ? 'status-pago' : status === 'Atrasado' ? 'status-atrasado' : 'status-pendente';
-        return `<div class="card flex-between"><div>
-          <p class="font-bold">${a.name}</p>
-          <p class="text-xs text-muted">Último pagamento: ${a.lastPayment || 'Nunca'}</p>
-        </div><div class="flex gap-2" style="align-items:center">
-          <span class="status-badge ${sc}">${status}</span>
-          <select onchange="updateMembership('${a.id}', this.value)" style="width:auto;padding:0.3rem 0.5rem;font-size:0.75rem">
-            <option value="Pago" ${status === 'Pago' ? 'selected' : ''}>Pago</option>
-            <option value="Pendente" ${status === 'Pendente' ? 'selected' : ''}>Pendente</option>
-            <option value="Atrasado" ${status === 'Atrasado' ? 'selected' : ''}>Atrasado</option>
-          </select>
-        </div></div>`;
-      }).join('') || '<p class="text-muted">Sem alunos.</p>'}
-    </div>`;
-}
-function updateMembership(uid, status) {
-  const u = db.users.find(x => x.id === uid);
-  if (u) { u.membershipStatus = status; if (status === 'Pago') u.lastPayment = todayStr(); saveDB(); toast('Estado actualizado'); renderMensalidades(); }
-}
+
 function renderGinasios() {
   const c = document.getElementById('main-content');
   c.innerHTML = `
@@ -800,21 +933,25 @@ function renderGinasios() {
       <button class="btn btn-lime btn-full" onclick="addGym()">Adicionar</button>
     </div>
     <div class="space-y-2">
-      ${db.gyms.map(g => {
-        const owner = db.users.find(u => u.id === g.ownerId);
-        const alunos = db.users.filter(u => u.gymId === g.id && u.role === 'Aluno').length;
-        return `<div class="card"><p class="font-bold text-lime">${g.name}</p>
-          <p class="text-xs text-muted">${g.location} • NIF: ${g.nif}</p>
-          <p class="text-xs mt-1">Plano: ${g.plan} • Dono: ${owner?.name || '-'} • Alunos: ${alunos}</p></div>`;
-      }).join('')}
+      ${db.gyms.length === 0
+        ? '<div class="empty-state"><i class="fas fa-building"></i><p>Ainda sem ginásios</p></div>'
+        : db.gyms.map(g => `
+          <div class="card">
+            <p class="font-bold text-lime">${g.name}</p>
+            <p class="text-xs text-muted">${g.location || ''} · NIF: ${g.nif || '-'}</p>
+          </div>`).join('')}
     </div>`;
 }
 function addGym() {
   const name = document.getElementById('gym-name').value.trim();
-  const loc = document.getElementById('gym-loc').value.trim();
-  const nif = document.getElementById('gym-nif').value.trim();
   if (!name) return;
-  db.gyms.push({ id: 'g' + Date.now(), name, location: loc, nif, plan: 'Básico', ownerId: null, monthlyFee: 10000 });
+  db.gyms.push({
+    id: 'g' + Date.now(), name,
+    location: document.getElementById('gym-loc').value.trim(),
+    nif: document.getElementById('gym-nif').value.trim(),
+    plan: 'Básico', ownerId: currentUser.id, monthlyFee: RACYFIT_CONFIG.PAYMENT.monthlyFee
+  });
+  if (!currentUser.gymId) { currentUser.gymId = db.gyms[db.gyms.length - 1].id; }
   saveDB(); toast('Ginásio adicionado'); renderGinasios();
 }
 function renderUtilizadores() {
@@ -822,32 +959,14 @@ function renderUtilizadores() {
   c.innerHTML = `
     <h2 class="font-bold mb-4" style="font-size:1.2rem">Utilizadores</h2>
     <div class="space-y-2">
-      ${db.users.map(u => `
-        <div class="card flex-between"><div>
-          <p class="font-bold">${u.name}</p>
-          <p class="text-xs text-muted">${u.email} • ${u.province}</p>
-        </div>
-        <span class="text-xs" style="background:var(--bg-hover);padding:0.2rem 0.5rem;border-radius:0.5rem">${roleLabel(u.role)}</span></div>`).join('')}
+      ${db.users.length === 0
+        ? '<div class="empty-state"><i class="fas fa-users"></i><p>Ainda sem utilizadores</p></div>'
+        : db.users.map(u => `
+          <div class="card flex-between">
+            <div><p class="font-bold">${u.name}</p><p class="text-xs text-muted">${u.email}</p></div>
+            <span class="text-xs" style="background:var(--bg-hover);padding:0.2rem 0.5rem;border-radius:0.5rem">${roleLabel(u.role)}</span>
+          </div>`).join('')}
     </div>`;
-}
-function renderPerfil() {
-  const c = document.getElementById('main-content');
-  c.innerHTML = `
-    <h2 class="font-bold mb-4" style="font-size:1.2rem">Meu Perfil</h2>
-    <div class="card space-y-3">
-      <div class="flex gap-3" style="align-items:center">
-        <div style="width:64px;height:64px;border-radius:50%;background:var(--lime-bg);display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:var(--lime)"><i class="fas fa-user"></i></div>
-        <div><p class="font-bold" style="font-size:1.1rem">${currentUser.name}</p><p class="text-sm text-muted">${roleLabel(currentUser.role)}</p></div>
-      </div>
-      <div style="border-top:1px solid var(--border);padding-top:0.75rem" class="space-y-2 text-sm">
-        <p><span class="text-muted">Email:</span> ${currentUser.email}</p>
-        <p><span class="text-muted">Telefone:</span> ${currentUser.phone || '-'}</p>
-        <p><span class="text-muted">Província:</span> ${currentUser.province}</p>
-        <p><span class="text-muted">Objectivo:</span> ${currentUser.goal}</p>
-        ${currentUser.membershipStatus ? `<p><span class="text-muted">Mensalidade:</span> <span class="text-lime">${currentUser.membershipStatus}</span></p>` : ''}
-      </div>
-    </div>
-    <button class="btn btn-danger btn-full mt-4" onclick="Auth.logout()">Terminar Sessão</button>`;
 }
 
 /* ========== UTILS ========== */
@@ -862,6 +981,9 @@ function toast(msg, isError = false) {
 /* ========== INIT ========== */
 (function init() {
   initSupabase();
+  // Inject auth logo
+  const al = document.getElementById('auth-logo');
+  if (al) al.innerHTML = racyfitLogoSVG(72);
   Auth.updateBadges();
   const sid = localStorage.getItem('racyfit_session');
   if (sid) {

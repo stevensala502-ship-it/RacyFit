@@ -16,94 +16,67 @@
 </head>
 <body>
 
-  <!-- ========== AUTH ========== -->
+  <!-- AUTH -->
   <div id="auth-screen" class="auth-screen">
     <div class="auth-logo">
-      <div class="logo-icon"><i class="fas fa-bolt"></i></div>
+      <div class="logo-svg" id="auth-logo"></div>
       <h1>Racy<span>Fit</span></h1>
       <p>Saúde, Fitness & Gestão de Ginásios • Angola</p>
     </div>
 
-    <!-- Métodos de login (estilo app nativa) -->
     <div id="auth-methods" class="auth-methods">
-      <button class="auth-btn auth-btn-apple" id="btn-apple" onclick="Auth.loginApple()">
+      <button class="auth-btn auth-btn-apple" onclick="Auth.loginApple()">
         <i class="fab fa-apple"></i> Continuar com Apple
         <span class="auth-badge hide" id="badge-apple">Último usado</span>
       </button>
-      <button class="auth-btn auth-btn-google" id="btn-google" onclick="Auth.loginGoogle()">
+      <button class="auth-btn auth-btn-google" onclick="Auth.loginGoogle()">
         <i class="fab fa-google"></i> Continuar com Google
         <span class="auth-badge hide" id="badge-google">Último usado</span>
       </button>
-      <button class="auth-btn auth-btn-email" id="btn-email" onclick="Auth.showEmailForm()">
+      <button class="auth-btn auth-btn-email" onclick="Auth.showEmailForm()">
         <i class="fas fa-envelope"></i> Continuar com e-mail
         <span class="auth-badge hide" id="badge-email">Último usado</span>
       </button>
     </div>
 
-    <!-- Formulário e-mail/password -->
+    <!-- Login email -->
     <div id="auth-email-form" class="auth-form-wrap hide">
       <button class="btn-back" onclick="Auth.showMethods()"><i class="fas fa-arrow-left"></i> Voltar às opções</button>
       <div class="card" style="padding:1.25rem">
         <h2>Entrar com e-mail</h2>
         <div class="form-group">
           <label>Email</label>
-          <input id="login-email" type="email" placeholder="seu@email.com" value="aluno@racyfit.ao" autocomplete="email" />
+          <input id="login-email" type="email" placeholder="seu@email.com" autocomplete="email" />
         </div>
         <div class="form-group">
           <label>Palavra-passe</label>
-          <input id="login-password" type="password" placeholder="••••••••" value="123456" autocomplete="current-password" />
+          <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" />
         </div>
         <button class="btn btn-lime btn-full" onclick="Auth.loginEmail()">Entrar</button>
         <p class="text-center text-sm text-muted mt-3">
           Não tem conta? <a href="#" onclick="Auth.showRegister(); return false;">Criar conta</a>
         </p>
-        <div class="demo-accounts">
-          <p>Contas de demonstração (password: 123456)</p>
-          <div class="demo-grid">
-            <button class="demo-btn" onclick="Auth.quickLogin('superadmin@racyfit.ao')">SuperAdmin</button>
-            <button class="demo-btn" onclick="Auth.quickLogin('dono@ginasio.ao')">Dono Ginásio</button>
-            <button class="demo-btn" onclick="Auth.quickLogin('pt@racyfit.ao')">Personal Trainer</button>
-            <button class="demo-btn" onclick="Auth.quickLogin('aluno@racyfit.ao')">Aluno</button>
-          </div>
-        </div>
       </div>
     </div>
 
-    <!-- Registo -->
+    <!-- Registo rápido: só Nome, Email, Password -->
     <div id="register-form" class="auth-form-wrap hide">
       <button class="btn-back" onclick="Auth.showEmailForm()"><i class="fas fa-arrow-left"></i> Voltar</button>
       <div class="card" style="padding:1.25rem">
-        <h2>Criar Conta</h2>
+        <h2>Criar conta</h2>
         <div class="form-group">
-          <label>Nome completo</label>
-          <input id="reg-name" type="text" placeholder="João Silva" />
+          <label>Nome</label>
+          <input id="reg-name" type="text" placeholder="O seu nome" autocomplete="name" />
         </div>
         <div class="form-group">
           <label>Email</label>
-          <input id="reg-email" type="email" placeholder="seu@email.com" />
-        </div>
-        <div class="form-group">
-          <label>Telefone</label>
-          <input id="reg-phone" type="tel" placeholder="+244 9XX XXX XXX" />
-        </div>
-        <div class="form-group">
-          <label>Província</label>
-          <select id="reg-province"></select>
-        </div>
-        <div class="form-group">
-          <label>Objectivo Fitness</label>
-          <select id="reg-goal">
-            <option>Perder peso</option>
-            <option>Ganhar massa muscular</option>
-            <option>Condicionamento físico</option>
-            <option>Manter forma</option>
-          </select>
+          <input id="reg-email" type="email" placeholder="seu@email.com" autocomplete="email" />
         </div>
         <div class="form-group">
           <label>Palavra-passe</label>
-          <input id="reg-password" type="password" placeholder="••••••••" />
+          <input id="reg-password" type="password" placeholder="Mín. 6 caracteres" autocomplete="new-password" />
         </div>
-        <button class="btn btn-lime btn-full" onclick="Auth.register()">Registar</button>
+        <button class="btn btn-lime btn-full" onclick="Auth.register()">Começar</button>
       </div>
     </div>
 
@@ -114,11 +87,11 @@
     </div>
   </div>
 
-  <!-- ========== APP ========== -->
+  <!-- APP -->
   <div id="app-screen" class="hide">
     <header class="app-header">
       <div class="logo">
-        <div class="logo-icon"><i class="fas fa-bolt"></i></div>
+        <div id="header-logo"></div>
         Racy<span>Fit</span>
       </div>
       <div class="flex gap-3" style="align-items:center">
@@ -130,22 +103,27 @@
     <nav class="bottom-nav" id="bottom-nav"></nav>
   </div>
 
+  <!-- Rest timer overlay -->
+  <div id="rest-overlay" class="rest-overlay hide">
+    <div class="rest-ring" id="rest-ring"></div>
+    <div class="rest-label">Descanso</div>
+    <div class="rest-time" id="rest-time">00:45</div>
+    <button class="btn btn-ghost btn-lg" onclick="skipRest()">Saltar descanso</button>
+  </div>
+
   <div id="toast" class="toast hide"></div>
   <div id="install-banner" class="install-banner hide">
-    <p>Instale a RacyFit no ecrã inicial para acesso rápido offline.</p>
+    <p>Instale a RacyFit no ecrã inicial.</p>
     <button class="btn btn-lime btn-sm" id="btn-install">Instalar</button>
     <button class="btn btn-ghost btn-sm" onclick="document.getElementById('install-banner').classList.add('hide')">✕</button>
   </div>
 
-  <!-- Supabase SDK (CDN) – só activo quando config.js tiver URL -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
-      });
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
     }
     let deferredPrompt;
     window.addEventListener('beforeinstallprompt', (e) => {
