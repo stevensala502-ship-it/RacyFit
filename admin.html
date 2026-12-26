@@ -4,40 +4,189 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0A0A0A" />
-  <title>RacyFit Admin</title>
+  <title>RacyFit Admin – Gestão</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 </head>
 <body>
-  <div class="auth-screen">
+  <div class="auth-screen" id="admin-auth">
     <div class="auth-logo">
       <div id="admin-logo"></div>
       <h1>Racy<span>Fit</span> Admin</h1>
-      <p>Acesso restrito ao SuperAdmin</p>
+      <p>Painel para SuperAdmin, Donos de Ginásio e Personal Trainers</p>
     </div>
-    <div class="card" style="max-width:360px;width:100%;padding:1.5rem">
-      <div class="form-group">
-        <label>Palavra-passe mestra</label>
-        <input id="admin-pass-page" type="password" placeholder="••••••••" />
+
+    <!-- Login -->
+    <div id="admin-login" class="auth-form-wrap" style="max-width:360px;width:100%">
+      <div class="card" style="padding:1.25rem">
+        <h2 style="text-align:center;margin-bottom:1rem">Entrar</h2>
+        <div class="form-group">
+          <label>Email</label>
+          <input id="adm-email" type="email" placeholder="seu@email.com" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label>Palavra-passe</label>
+          <input id="adm-pass" type="password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button class="btn btn-lime btn-full" onclick="AdminAuth.login()">Entrar no painel</button>
+        <p class="text-center text-sm text-muted" style="margin-top:1rem">
+          Novo ginásio ou PT?
+          <a href="#" onclick="AdminAuth.showRegister(); return false;">Registar</a>
+        </p>
+        <p class="text-center text-xs text-muted" style="margin-top:0.75rem">
+          SuperAdmin: use a palavra-passe mestra no e-mail <strong>admin@racyfit.ao</strong>
+        </p>
       </div>
-      <button class="btn btn-lime btn-full" onclick="doAdminPageLogin()">Entrar no painel</button>
-      <a href="index.html" class="btn btn-ghost btn-full mt-3" style="display:flex">Voltar à app</a>
+    </div>
+
+    <!-- Registo Dono / PT -->
+    <div id="admin-register" class="auth-form-wrap hide" style="max-width:360px;width:100%">
+      <button class="btn-back" onclick="AdminAuth.showLogin()"><i class="fas fa-arrow-left"></i> Voltar</button>
+      <div class="card" style="padding:1.25rem">
+        <h2 style="text-align:center;margin-bottom:1rem">Registar conta profissional</h2>
+        <div class="role-picker" id="adm-role-picker">
+          <button type="button" class="role-btn selected" data-role="DonoGinasio" onclick="AdminAuth.selectRole(this)">
+            Sou Dono de Ginásio<small>Criar e gerir o meu ginásio</small>
+          </button>
+          <button type="button" class="role-btn" data-role="PersonalTrainer" onclick="AdminAuth.selectRole(this)">
+            Sou Personal Trainer<small>Acompanhar alunos</small>
+          </button>
+        </div>
+        <div class="form-group"><label>Nome</label><input id="adm-reg-name" type="text" placeholder="O seu nome" /></div>
+        <div class="form-group"><label>Email</label><input id="adm-reg-email" type="email" placeholder="seu@email.com" /></div>
+        <div class="form-group"><label>Palavra-passe</label><input id="adm-reg-pass" type="password" placeholder="Mín. 6 caracteres" /></div>
+        <div id="adm-gym-fields">
+          <div class="form-group"><label>Nome do Ginásio</label><input id="adm-gym-name" type="text" placeholder="Ex: Power Gym Luanda" /></div>
+          <div class="form-group"><label>Província</label>
+            <select id="adm-gym-province"></select>
+          </div>
+        </div>
+        <button class="btn btn-lime btn-full" onclick="AdminAuth.register()">Criar conta</button>
+      </div>
+    </div>
+
+    <div class="auth-footer" style="margin-top:1.5rem">
+      <a href="index.html">← Voltar à app de alunos</a>
     </div>
   </div>
+
+  <div id="toast" class="toast hide"></div>
+
   <script src="config.js"></script>
   <script>
-    document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);
-    function doAdminPageLogin() {
-      const pass = document.getElementById('admin-pass-page').value;
-      if (pass !== RACYFIT_CONFIG.ADMIN_MASTER_PASSWORD) {
-        alert('Palavra-passe incorrecta');
-        return;
-      }
-      // Store session hint and redirect
-      localStorage.setItem('racyfit_admin_pending', '1');
-      window.location.href = 'index.html';
+    const DB_KEY = 'racyfit_db_v5';
+    let admRole = 'DonoGinasio';
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        if (!raw) return { users: [], gyms: [], workouts: [], meals: [], activities: [], payments: [] };
+        const p = JSON.parse(raw);
+        if (!p.payments) p.payments = [];
+        return p;
+      } catch { return { users: [], gyms: [], workouts: [], meals: [], activities: [], payments: [] }; }
     }
+    function saveDB(db) { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+    function toast(msg, err) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast show ' + (err ? 'error' : 'success');
+      setTimeout(() => { t.className = 'toast hide'; }, 2800);
+    }
+
+    const AdminAuth = {
+      showLogin() {
+        document.getElementById('admin-login').classList.remove('hide');
+        document.getElementById('admin-register').classList.add('hide');
+      },
+      showRegister() {
+        document.getElementById('admin-login').classList.add('hide');
+        document.getElementById('admin-register').classList.remove('hide');
+        const sel = document.getElementById('adm-gym-province');
+        if (sel && !sel.options.length) {
+          RACYFIT_CONFIG.PROVINCES.forEach(p => {
+            const o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o);
+          });
+        }
+      },
+      selectRole(btn) {
+        document.querySelectorAll('#adm-role-picker .role-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        admRole = btn.dataset.role;
+        document.getElementById('adm-gym-fields').classList.toggle('hide', admRole !== 'DonoGinasio');
+      },
+      login() {
+        const email = document.getElementById('adm-email').value.trim().toLowerCase();
+        const pass = document.getElementById('adm-pass').value;
+        if (!email || !pass) { toast('Preencha email e palavra-passe', true); return; }
+
+        // SuperAdmin via master password
+        if (email === 'admin@racyfit.ao' && pass === RACYFIT_CONFIG.ADMIN_MASTER_PASSWORD) {
+          const db = loadDB();
+          let admin = db.users.find(u => u.role === 'SuperAdmin');
+          if (!admin) {
+            admin = {
+              id: 'admin1', name: 'Administrador', email: 'admin@racyfit.ao',
+              password: pass, role: 'SuperAdmin', phone: '', province: 'Luanda',
+              goal: 'Gestão', weight: '', height: '', photo: null, gymId: null
+            };
+            db.users.push(admin); saveDB(db);
+          }
+          localStorage.setItem('racyfit_session', admin.id);
+          window.location.href = 'index.html';
+          return;
+        }
+
+        const db = loadDB();
+        const user = db.users.find(u => u.email.toLowerCase() === email && u.password === pass);
+        if (!user) { toast('Email ou palavra-passe incorrectos', true); return; }
+        if (!['SuperAdmin', 'DonoGinasio', 'PersonalTrainer'].includes(user.role)) {
+          toast('Esta conta é de Aluno. Use a app principal.', true); return;
+        }
+        localStorage.setItem('racyfit_session', user.id);
+        window.location.href = 'index.html';
+      },
+      register() {
+        const name = document.getElementById('adm-reg-name').value.trim();
+        const email = document.getElementById('adm-reg-email').value.trim().toLowerCase();
+        const password = document.getElementById('adm-reg-pass').value;
+        if (!name || !email || !password) { toast('Preencha todos os campos', true); return; }
+        if (password.length < 6) { toast('Palavra-passe com pelo menos 6 caracteres', true); return; }
+        const db = loadDB();
+        if (db.users.some(u => u.email === email)) { toast('Email já registado', true); return; }
+
+        let gymId = null;
+        if (admRole === 'DonoGinasio') {
+          const gymName = document.getElementById('adm-gym-name').value.trim();
+          const gymProv = document.getElementById('adm-gym-province').value || 'Luanda';
+          if (!gymName) { toast('Indique o nome do ginásio', true); return; }
+          gymId = 'g' + Date.now();
+          db.gyms.push({
+            id: gymId, name: gymName, location: gymProv, nif: '', plan: 'Básico',
+            ownerId: null, monthlyFee: RACYFIT_CONFIG.PAYMENT.monthlyFee, approved: false
+          });
+        }
+
+        const newUser = {
+          id: 'u' + Date.now(), name, email, password, role: admRole,
+          phone: '', province: 'Luanda', goal: 'Gestão', weight: '', height: '',
+          photo: null, gymId, membershipStatus: null, lastPayment: null
+        };
+        if (gymId) {
+          const g = db.gyms.find(x => x.id === gymId);
+          if (g) g.ownerId = newUser.id;
+        }
+        db.users.push(newUser); saveDB(db);
+        localStorage.setItem('racyfit_session', newUser.id);
+        toast(admRole === 'DonoGinasio' ? 'Ginásio criado! Aguarda aprovação.' : 'Conta PT criada!');
+        setTimeout(() => { window.location.href = 'index.html'; }, 800);
+      }
+    };
+
+    document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);
   </script>
 </body>
 </html>

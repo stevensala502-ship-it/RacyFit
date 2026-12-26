@@ -1,21 +1,9 @@
-# RacyFit v2.1 – Produção (Vercel-ready)
+# RacyFit – PWA Fitness Angola
 
-PWA HTML/CSS/JS vanilla para fitness em Angola.
+Deploy na Vercel: importe esta pasta (ficheiros na raiz). Preset: Other.
 
-## Deploy Vercel
-1. Descompacte e faça upload da pasta `racyfit` (ou ligue o repositório).
-2. Framework preset: Other. Output: raiz do projecto.
-3. Abra o URL e instale como PWA no telemóvel.
+- App alunos: `/` ou `/index.html`
+- Admin / Donos / PT: `/admin.html`
+- Cache PWA: `racyfit-cache-v3`
 
-## Funcionalidades
-- Tema claro/escuro (botão sol/lua)
-- Login Apple/Google/E-mail + registo por perfil (Aluno / PT / Dono)
-- Fluxo: Local → Plano 4 semanas → Treino guiado + cronómetro
-- Nav: Nutrição | Corrida | Perfil (+ chip Treinos)
-- Perfil com foto, dados reais, mensalidade AOA
-- Admin: 5 toques no logótipo ou admin.html (password em config.js)
-- Modais Política de Privacidade e Termos de Uso
-- Supabase híbrido + localStorage
-
-## Config
-Edite `config.js`: SUPABASE_*, PAYMENT.*, ADMIN_MASTER_PASSWORD.
+Config: edite `config.js` (Supabase, pagamentos AOA, ADMIN_MASTER_PASSWORD).
