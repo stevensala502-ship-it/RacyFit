@@ -1,28 +1,21 @@
-# RacyFit v2.0 – Produção
+# RacyFit v2.1 – Produção (Vercel-ready)
 
-PWA de saúde e fitness para Angola (HTML + CSS + JS vanilla, sem frameworks).
+PWA HTML/CSS/JS vanilla para fitness em Angola.
 
-## Arranque
-Abra `index.html` ou sirva com:
-```
-npx serve .
-python3 -m http.server 3000
-```
+## Deploy Vercel
+1. Descompacte e faça upload da pasta `racyfit` (ou ligue o repositório).
+2. Framework preset: Other. Output: raiz do projecto.
+3. Abra o URL e instale como PWA no telemóvel.
 
 ## Funcionalidades
-- Login Apple / Google / E-mail com badge "Último usado"
-- Registo rápido (Nome + Email + Password)
-- Fluxo Aluno: Local → Grupo muscular → Plano 4 semanas
-- Treino guiado: botão "Concluir Exercício" + cronómetro de descanso
-- Partilha WhatsApp após treino ou corrida GPS
-- Registo nutricional angolano
-- Ranking de corridas
-- Mensalidade AOA com comprovativo e confirmação pelo dono
-- Supabase híbrido + localStorage offline
-- PWA instalável
+- Tema claro/escuro (botão sol/lua)
+- Login Apple/Google/E-mail + registo por perfil (Aluno / PT / Dono)
+- Fluxo: Local → Plano 4 semanas → Treino guiado + cronómetro
+- Nav: Nutrição | Corrida | Perfil (+ chip Treinos)
+- Perfil com foto, dados reais, mensalidade AOA
+- Admin: 5 toques no logótipo ou admin.html (password em config.js)
+- Modais Política de Privacidade e Termos de Uso
+- Supabase híbrido + localStorage
 
-## Configuração (config.js)
-- SUPABASE_URL / SUPABASE_ANON_KEY
-- PAYMENT: iban, multicaixa, entity, monthlyFee
-
-A app arranca limpa, sem dados de demonstração.
+## Config
+Edite `config.js`: SUPABASE_*, PAYMENT.*, ADMIN_MASTER_PASSWORD.

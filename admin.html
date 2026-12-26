@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -14,14 +14,30 @@
     <div class="auth-logo">
       <div id="admin-logo"></div>
       <h1>Racy<span>Fit</span> Admin</h1>
-      <p>Painel de gestão</p>
+      <p>Acesso restrito ao SuperAdmin</p>
     </div>
-    <div class="card" style="max-width:360px;width:100%;text-align:center;padding:1.5rem">
-      <p class="text-muted mb-4">O painel está integrado na aplicação principal.</p>
-      <a href="index.html" class="btn btn-lime btn-full">Ir para a App</a>
+    <div class="card" style="max-width:360px;width:100%;padding:1.5rem">
+      <div class="form-group">
+        <label>Palavra-passe mestra</label>
+        <input id="admin-pass-page" type="password" placeholder="••••••••" />
+      </div>
+      <button class="btn btn-lime btn-full" onclick="doAdminPageLogin()">Entrar no painel</button>
+      <a href="index.html" class="btn btn-ghost btn-full mt-3" style="display:flex">Voltar à app</a>
     </div>
   </div>
   <script src="config.js"></script>
-  <script>document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);</script>
+  <script>
+    document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);
+    function doAdminPageLogin() {
+      const pass = document.getElementById('admin-pass-page').value;
+      if (pass !== RACYFIT_CONFIG.ADMIN_MASTER_PASSWORD) {
+        alert('Palavra-passe incorrecta');
+        return;
+      }
+      // Store session hint and redirect
+      localStorage.setItem('racyfit_admin_pending', '1');
+      window.location.href = 'index.html';
+    }
+  </script>
 </body>
 </html>
