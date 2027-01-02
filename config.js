@@ -3,9 +3,8 @@
  * Nunca coloque palavras-passe neste ficheiro.
  */
 const RACYFIT_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
-
+ const SUPABASE_URL = "https://supabase.co";
+ const SUPABASE_ANON_KEY = "sb_publishable__3CVXf4pimHJVmYUvBxpDA_u5mhd0_D”;
   APP_NAME: 'RacyFit',
   APP_VERSION: '2.2.0',
   CURRENCY: 'AOA',
@@ -17,8 +16,7 @@ const RACYFIT_CONFIG = {
   SUPPORT_EMAIL: 'mundomixa502@gmail.com',
 
   PAYMENT: {
-    iban: 'AO06 0000 0000 0000 0000 0000 0',
-    multicaixa: '*144# ou App Multicaixa Express',
+    multicaixa: '*954253426# ou App Multicaixa Express',
     entity: 'RacyFit Lda',
     monthlyFee: 15000,
     currency: 'AOA'
