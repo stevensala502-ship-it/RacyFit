@@ -284,6 +284,27 @@ function enterApp() {
   if (hl) hl.innerHTML = racyfitLogoSVG(32);
   Theme.init();
   buildNav();
+
+  const hash = (location.hash || '').replace('#', '').toLowerCase();
+  const staff = ['SuperAdmin', 'DonoGinasio', 'PersonalTrainer'].includes(currentUser.role)
+    || (currentUser.email || '').toLowerCase() === (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase();
+
+  // From admin.html login → open management panel immediately
+  if (hash === 'admin' && staff) {
+    if (currentUser.role === 'SuperAdmin' || (currentUser.email || '').toLowerCase() === (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase()) {
+      if (currentUser.role !== 'SuperAdmin') {
+        currentUser.role = 'SuperAdmin';
+        const u = db.users.find(x => x.id === currentUser.id);
+        if (u) { u.role = 'SuperAdmin'; saveDB(); }
+      }
+      navigate('admin');
+    } else {
+      navigate('home');
+    }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+    return;
+  }
+
   if (currentUser.role === 'Aluno') {
     const existing = db.workouts.find(w => w.userId === currentUser.id && w.source === 'plano');
     if (existing) { alunoStep.location = existing.location; alunoStep.weekPlan = existing; renderWeekPlan(); }

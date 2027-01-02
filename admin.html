@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0A0A0A" />
+  <meta name="robots" content="noindex" />
   <title>RacyFit Admin – Gestão</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -18,7 +19,7 @@
       <p>Acesso Restrito • Gestão de Ginásios &amp; Parceiros</p>
     </div>
 
-    <div id="admin-login" class="auth-form-wrap" style="max-width:360px;width:100%">
+    <div id="admin-login-box" class="auth-form-wrap" style="max-width:360px;width:100%">
       <div class="card" style="padding:1.25rem">
         <h2 style="text-align:center;margin-bottom:1rem">Entrar</h2>
         <div class="form-group">
@@ -61,6 +62,14 @@
       </div>
     </div>
 
+    <div id="admin-entering" class="auth-form-wrap hide" style="max-width:360px;width:100%;text-align:center">
+      <div class="card" style="padding:2rem 1.25rem">
+        <div class="rest-ring" style="margin:0 auto 1rem;width:48px;height:48px;border-width:4px"></div>
+        <p class="font-bold">A entrar no painel…</p>
+        <p class="text-sm text-muted mt-2">A validar credenciais e carregar a gestão</p>
+      </div>
+    </div>
+
     <div class="auth-footer" style="margin-top:1.5rem">
       <a href="index.html">← Voltar à app de alunos</a>
     </div>
@@ -96,12 +105,10 @@
     }
 
     function isLocked() {
-      const until = parseInt(localStorage.getItem(LOCK_KEY) || '0', 10);
-      return Date.now() < until;
+      return Date.now() < parseInt(localStorage.getItem(LOCK_KEY) || '0', 10);
     }
     function lockRemaining() {
-      const until = parseInt(localStorage.getItem(LOCK_KEY) || '0', 10);
-      return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      return Math.max(0, Math.ceil((parseInt(localStorage.getItem(LOCK_KEY) || '0', 10) - Date.now()) / 1000));
     }
     function recordFail() {
       let n = parseInt(localStorage.getItem(FAIL_KEY) || '0', 10) + 1;
@@ -119,47 +126,101 @@
     function applyLockUI() {
       const btn = document.getElementById('adm-login-btn');
       const msg = document.getElementById('adm-lock-msg');
+      if (!btn) return;
       if (!isLocked()) {
         btn.disabled = false;
         btn.style.opacity = '1';
-        msg.classList.add('hide');
+        if (msg) msg.classList.add('hide');
         return;
       }
       btn.disabled = true;
       btn.style.opacity = '0.5';
-      msg.classList.remove('hide');
+      if (msg) msg.classList.remove('hide');
       const tick = () => {
         const sec = lockRemaining();
         if (sec <= 0) { applyLockUI(); return; }
-        msg.textContent = 'Muitas tentativas. Aguarde ' + sec + 's.';
+        if (msg) msg.textContent = 'Muitas tentativas. Aguarde ' + sec + 's.';
         setTimeout(tick, 1000);
       };
       tick();
     }
 
-    function denyStudent(user) {
-      localStorage.removeItem('racyfit_session');
-      toast('Acesso não autorizado', true);
+    function setLoading(on) {
+      const btn = document.getElementById('adm-login-btn');
+      if (!btn) return;
+      if (on) {
+        btn.disabled = true;
+        btn.dataset.label = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> A entrar...';
+      } else {
+        btn.disabled = isLocked();
+        btn.innerHTML = btn.dataset.label || 'Entrar no painel';
+        applyLockUI();
+      }
+    }
+
+    function isAllowed(user, email) {
+      if (!user) return false;
+      if (ALLOWED_ROLES.includes(user.role)) return true;
+      const superEmail = (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase();
+      if (superEmail && (user.email || email || '').toLowerCase() === superEmail) return true;
+      return false;
+    }
+
+    function ensureLocalProfile(email, authUser) {
+      const db = loadDB();
+      let profile = db.users.find(u => u.email && u.email.toLowerCase() === email);
+      const superEmail = (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase();
+      if (!profile) {
+        profile = {
+          id: (authUser && authUser.id) ? authUser.id : ('u' + Date.now()),
+          name: (authUser && authUser.user_metadata && authUser.user_metadata.full_name) || email.split('@')[0],
+          email: email,
+          password: '',
+          role: email === superEmail ? 'SuperAdmin' : 'DonoGinasio',
+          phone: '', province: 'Luanda', goal: 'Gestão',
+          weight: '', height: '', photo: null, gymId: null,
+          membershipStatus: null, lastPayment: null
+        };
+        db.users.push(profile);
+        saveDB(db);
+      } else if (email === superEmail && profile.role !== 'SuperAdmin') {
+        profile.role = 'SuperAdmin';
+        saveDB(db);
+      }
+      return profile;
     }
 
     function acceptUser(user) {
-      if (!ALLOWED_ROLES.includes(user.role)) {
-        denyStudent(user);
+      if (!isAllowed(user, user.email)) {
+        localStorage.removeItem('racyfit_session');
+        toast('Acesso não autorizado', true);
+        setLoading(false);
         return;
       }
       clearFails();
       localStorage.setItem('racyfit_session', user.id);
-      window.location.href = 'index.html';
+      // Hide login immediately and show entering state
+      const box = document.getElementById('admin-login-box');
+      const reg = document.getElementById('admin-register');
+      const entering = document.getElementById('admin-entering');
+      if (box) box.classList.add('hide');
+      if (reg) reg.classList.add('hide');
+      if (entering) entering.classList.remove('hide');
+      // Redirect into the management panel
+      window.location.replace('index.html#admin');
     }
 
     const AdminAuth = {
       showLogin() {
-        document.getElementById('admin-login').classList.remove('hide');
+        document.getElementById('admin-login-box').classList.remove('hide');
         document.getElementById('admin-register').classList.add('hide');
+        document.getElementById('admin-entering').classList.add('hide');
       },
       showRegister() {
-        document.getElementById('admin-login').classList.add('hide');
+        document.getElementById('admin-login-box').classList.add('hide');
         document.getElementById('admin-register').classList.remove('hide');
+        document.getElementById('admin-entering').classList.add('hide');
         const sel = document.getElementById('adm-gym-province');
         if (sel && !sel.options.length) {
           RACYFIT_CONFIG.PROVINCES.forEach(p => {
@@ -180,56 +241,77 @@
         const pass = document.getElementById('adm-pass').value;
         if (!email || !pass) { toast('Preencha email e palavra-passe', true); return; }
 
+        setLoading(true);
+
         // Prefer Supabase Auth when configured
         if (USE_SUPABASE && typeof supabase !== 'undefined') {
           try {
             const client = supabase.createClient(RACYFIT_CONFIG.SUPABASE_URL, RACYFIT_CONFIG.SUPABASE_ANON_KEY);
             const { data, error } = await client.auth.signInWithPassword({ email, password: pass });
-            if (error || !data.user) {
+            if (error || !data || !data.user) {
               recordFail();
+              setLoading(false);
               toast('Acesso não autorizado', true);
               applyLockUI();
               return;
             }
-            // Load profile role from public.users or local mirror
-            const db = loadDB();
-            let profile = db.users.find(u => u.email.toLowerCase() === email);
-            if (!profile) {
-              // try supabase table
+
+            let profile = null;
+            try {
               const { data: rows } = await client.from('users').select('*').eq('email', email).limit(1);
-              if (rows && rows[0]) {
-                profile = rows[0];
-                if (!db.users.find(u => u.id === profile.id)) {
-                  db.users.push(profile);
-                  saveDB(db);
-                }
-              }
+              if (rows && rows[0]) profile = rows[0];
+            } catch (_) { /* table may not exist yet */ }
+
+            if (!profile) {
+              const db = loadDB();
+              profile = db.users.find(u => u.email && u.email.toLowerCase() === email) || null;
             }
-            if (!profile || !ALLOWED_ROLES.includes(profile.role)) {
-              await client.auth.signOut();
+            if (!profile) profile = ensureLocalProfile(email, data.user);
+
+            // Force SuperAdmin for official email
+            const superEmail = (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase();
+            if (email === superEmail) profile.role = 'SuperAdmin';
+
+            if (!isAllowed(profile, email)) {
+              try { await client.auth.signOut(); } catch (_) {}
               localStorage.removeItem('racyfit_session');
+              setLoading(false);
               toast('Acesso não autorizado', true);
               return;
             }
+
+            // Mirror profile locally for index.html session
+            const db = loadDB();
+            const idx = db.users.findIndex(u => u.id === profile.id || (u.email && u.email.toLowerCase() === email));
+            if (idx >= 0) db.users[idx] = Object.assign({}, db.users[idx], profile);
+            else db.users.push(profile);
+            saveDB(db);
+
             acceptUser(profile);
             return;
           } catch (e) {
-            console.warn(e);
-            // fall through to local
+            console.warn('Supabase login error', e);
+            setLoading(false);
+            toast('Erro de ligação. Tente novamente.', true);
+            return;
           }
         }
 
-        // Offline / localStorage validation (no hardcoded passwords)
+        // Offline / localStorage (no hardcoded passwords)
         const db = loadDB();
-        const user = db.users.find(u => u.email.toLowerCase() === email && u.password === pass);
+        const user = db.users.find(u => u.email && u.email.toLowerCase() === email && u.password === pass);
         if (!user) {
           recordFail();
+          setLoading(false);
           toast('Acesso não autorizado', true);
           applyLockUI();
           return;
         }
-        if (!ALLOWED_ROLES.includes(user.role)) {
-          denyStudent(user);
+        if ((RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase() === email) user.role = 'SuperAdmin';
+        if (!isAllowed(user, email)) {
+          setLoading(false);
+          localStorage.removeItem('racyfit_session');
+          toast('Acesso não autorizado', true);
           return;
         }
         acceptUser(user);
@@ -256,23 +338,20 @@
           });
         }
 
+        let finalRole = admRole;
+        if (email === (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase()) finalRole = 'SuperAdmin';
+
         const newUser = {
-          id: 'u' + Date.now(), name, email, password, role: admRole,
+          id: 'u' + Date.now(), name, email, password, role: finalRole,
           phone: '', province: 'Luanda', goal: 'Gestão', weight: '', height: '',
           photo: null, gymId, membershipStatus: null, lastPayment: null
         };
-        // Official SuperAdmin email maps to SuperAdmin role if used at register
-        if (email === (RACYFIT_CONFIG.SUPERADMIN_EMAIL || '').toLowerCase()) {
-          newUser.role = 'SuperAdmin';
-        }
         if (gymId) {
           const g = db.gyms.find(x => x.id === gymId);
           if (g) g.ownerId = newUser.id;
         }
         db.users.push(newUser); saveDB(db);
-        localStorage.setItem('racyfit_session', newUser.id);
-        toast('Conta criada.');
-        setTimeout(() => { window.location.href = 'index.html'; }, 600);
+        acceptUser(newUser);
       }
     };
 
@@ -280,13 +359,19 @@
     document.getElementById('admin-logo').innerHTML = racyfitLogoSVG(72);
     applyLockUI();
 
-    // If already logged in as Aluno, kick out
-    (function guard() {
+    // Already logged in with allowed role → go to panel
+    (function bootstrap() {
       const sid = localStorage.getItem('racyfit_session');
       if (!sid) return;
       const db = loadDB();
       const u = db.users.find(x => x.id === sid);
-      if (u && !ALLOWED_ROLES.includes(u.role)) {
+      if (u && isAllowed(u, u.email)) {
+        document.getElementById('admin-login-box').classList.add('hide');
+        document.getElementById('admin-entering').classList.remove('hide');
+        window.location.replace('index.html#admin');
+        return;
+      }
+      if (u && !isAllowed(u, u.email)) {
         localStorage.removeItem('racyfit_session');
         toast('Acesso não autorizado', true);
       }
